@@ -956,6 +956,10 @@ bool test_read_only_attach() {
 bool test_grounding_injection() {
     unbind_unknown_turn_sources();
     CHECK(!unknown_turn_sources_bound(), "sources start unbound");
+    /* Pin the default MAG JSON away from the checkout's generated
+     * .cyber/mag.json so this negative control is independent of whether the
+     * daemon/research phase has produced a live MAG in the working tree. */
+    bind_unknown_turn_mag_json("/nonexistent/cyber-conversation-no-mag.json");
     bind_unknown_turn_provider([](std::string_view) { return std::string("answer [MAG:x]"); });
     CHECK(unknown_turn_sources_bound(), "provider binding is visible");
     CHECK(ground_unknown_turn("hello").rfind("NODATA:mag-absent", 0) == 0,
