@@ -2497,13 +2497,27 @@ TargetChoice rank_goal_targets(const Goal& goal,
     }
     cyber::oracle::OracleOptions rank_options = options;
     rank_options.stop_at_first_resolvable = true;
-    /* No hard probe cap: a winnable candidate later in the list is never
-     * dropped for speed. The early exit above is lossless for the choice. */
-    rank_options.max_probes = 0;
+    /* Bound the probe count for wide candidate lists. Small lists (and tests
+     * that inspect a full ranking) still see every candidate; a large target
+     * TU must not compile dozens of generated differential oracles in one
+     * ranking pass. */
+    rank_options.max_probes = symbols.size() > 8 ? 8 : 0;
+    /* When the statement names an authoritative symbol and the candidate
+     * set is large, that named symbol is the only one whose tier can change
+     * the outcome: resolve it alone. Probing every unrelated candidate in a
+     * 1,000-line target file before dispatching was an hours-long stall. Small
+     * candidate sets keep the full ranking for diagnostics/tests. */
+    std::vector<std::string> rank_symbols = symbols;
+    if (!statement_symbol.empty() && symbols.size() > 4 &&
+        std::find(symbols.begin(), symbols.end(), statement_symbol) != symbols.end()) {
+        rank_symbols = {statement_symbol};
+    }
     if (cache == nullptr) {
-        out.ranking = cyber::oracle::suggest_target(symbols, goal.target_file, rank_options);
+        out.ranking =
+            cyber::oracle::suggest_target(rank_symbols, goal.target_file, rank_options);
     } else {
-        out.ranking = rank_symbols_cached(symbols, goal.target_file, rank_options, cache,
+        out.ranking = rank_symbols_cached(rank_symbols, goal.target_file, rank_options,
+                                          cache,
                                           source_file_sha(goal.target_file, options));
     }
     out.ranking_prefix = out.ranking.size() < symbols.size();
@@ -4416,6 +4430,12 @@ MetaDecision MetaOrchestrator::run_once(WorldState& state, const CycleRunner& ru
      * over an unchanged source reuses the tier/reason instead of re-resolving
      * it. */
     const OracleResolutionCacheStats cache_before = oracle_cache_.stats();
+    /* Bound first-cycle oracle work: ranking every goal across two large repos
+     * synchronously before any dispatch starved the actual R&D loop. Four new
+     * resolver probes per cycle (cache hits are free and do not count) keep
+     * startup bounded while progressively ranking the full goal set. */
+    constexpr uint64_t kMaxNewOracleResolutionsPerCycle = 4;
+    uint64_t new_oracle_resolutions = 0;
     for (Goal& goal : state.goals) {
         /* A statement that names its symbol is checked even when candidate
          * derivation failed: the named target is still authoritative. */
@@ -4423,7 +4443,10 @@ MetaDecision MetaOrchestrator::run_once(WorldState& state, const CycleRunner& ru
             (goal.candidate_symbols.empty() && statement_target_symbol(goal).empty())) {
             continue;
         }
+        const OracleResolutionCacheStats goal_cache_before = oracle_cache_.stats();
         const TargetChoice choice = rank_goal_targets(goal, oracle_options_, &oracle_cache_);
+        const OracleResolutionCacheStats goal_cache_after = oracle_cache_.stats();
+        new_oracle_resolutions += goal_cache_after.misses - goal_cache_before.misses;
         std::string ranking =
             "goal=" + goal.id + ":selected=" +
             (choice.chosen ? choice.symbol : std::string("NODATA")) + ":";
@@ -4470,6 +4493,7 @@ MetaDecision MetaOrchestrator::run_once(WorldState& state, const CycleRunner& ru
             ranking += ":retargeted=" + previous + "->" + choice.symbol;
         }
         append_ledger_line("\"target_ranking\":\"" + json_escape(ranking) + "\"");
+        if (new_oracle_resolutions >= kMaxNewOracleResolutionsPerCycle) break;
     }
     {
         const OracleResolutionCacheStats after = oracle_cache_.stats();

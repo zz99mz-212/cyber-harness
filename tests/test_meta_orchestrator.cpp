@@ -5492,6 +5492,45 @@ int main(int argc, char** argv) {
         fs::remove_all(root, ec);
     }
 
+    /* 106b. Statement authority on a large candidate set resolves only the
+     * named symbol (never compiling dozens of unrelated candidates first). */
+    {
+        namespace fs = std::filesystem;
+        const fs::path root = scratch("meta_statement_fastpath");
+        std::error_code ec;
+        fs::remove_all(root, ec);
+        fs::create_directories(root / "src", ec);
+        const auto write = [](const fs::path& p, const std::string& text) {
+            std::ofstream out(p, std::ios::binary | std::ios::trunc);
+            out << text;
+        };
+        write(root / "src" / "targets.cpp",
+              "unsigned int named_fn(unsigned int x) { return x + 1u; }\n"
+              "unsigned int extra1(unsigned int x) { return x + 2u; }\n"
+              "unsigned int extra2(unsigned int x) { return x + 3u; }\n"
+              "unsigned int extra3(unsigned int x) { return x + 4u; }\n"
+              "unsigned int extra4(unsigned int x) { return x + 5u; }\n"
+              "unsigned int extra5(unsigned int x) { return x + 6u; }\n");
+        cyber::oracle::OracleOptions opt;
+        opt.repo_root = root.string();
+        opt.tests_dir = "tests";
+        opt.build_dir = exe_dir.string();
+        opt.compile_flags = oracle_compile_flags();
+        opt.scratch_dir = (root / ".cyber" / "oracle").string();
+        Goal g = goal("g-fastpath");
+        g.statement = "upgrade src/targets.cpp::named_fn now";
+        g.target_file = "src/targets.cpp";
+        g.target_symbol = "extra1";
+        g.candidate_symbols = {"extra1", "extra2", "extra3", "extra4", "extra5",
+                               "named_fn"};
+        const TargetChoice choice = rank_goal_targets(g, opt);
+        check(choice.chosen && choice.symbol == "named_fn",
+              "the statement-named symbol is resolved and chosen");
+        check(choice.ranking.size() == 1 && choice.ranking_prefix,
+              "a large candidate set ranks only the authoritative statement symbol");
+        fs::remove_all(root, ec);
+    }
+
     /* 107. An unresolvable statement-named symbol is a typed refusal: the
      * goal keeps the named symbol and parks with NODATA, never silently
      * switching to a candidate that does resolve. */

@@ -1705,6 +1705,49 @@ void test_covering_test_reference_shape(const fs::path& base, const fs::path& ex
     }
 }
 
+/* A default argument containing `{}` on a continuation line must not make the
+ * signature start land after the function name (negative slice / whole-file
+ * type probe). Resolution stays bounded and the probe files stay small. */
+void test_default_arg_brace_signature_bounds(const fs::path& base, const fs::path& exe_dir) {
+    const fs::path root = base / "default_arg_brace";
+    std::error_code ec;
+    fs::remove_all(root, ec);
+    fs::create_directories(root / "src", ec);
+    write_file(root / "src" / "brace.cpp",
+               "#include <string>\n"
+               "struct Payload {\n"
+               "    int size_with(const std::string& first,\n"
+               "                  const std::string& extra = {}) const {\n"
+               "        return static_cast<int>(first.size() + extra.size()) + 1;\n"
+               "    }\n"
+               "};\n"
+               "int trailing_fn(int x) { return x + 2; }\n");
+    cyber::oracle::OracleOptions opt;
+    opt.repo_root = root.string();
+    opt.tests_dir = "tests";
+    opt.build_dir = exe_dir.string();
+    opt.compile_flags = compile_flags();
+    opt.scratch_dir = (root / ".cyber" / "oracle").string();
+    std::string err;
+    const cyber::oracle::Oracle o =
+        cyber::oracle::resolve_oracle("src/brace.cpp", "Payload::size_with", opt, &err);
+    check(o.ok && o.reason.empty(),
+          "a member with a default-argument brace initializer resolves normally [" +
+              o.reason + ":" + err + "]");
+    check(o.sha256.size() == 64, "the resolved oracle carries a sha256 digest");
+    const fs::path probe = root / ".cyber" / "oracle" / "oracle_type_probe.cpp";
+    if (fs::is_regular_file(probe, ec)) {
+        check(fs::file_size(probe, ec) <= 8192,
+              "type probe source stays bounded by the type spelling");
+    }
+    const fs::path probe_err = root / ".cyber" / "oracle" / "oracle_type_probe.err";
+    if (fs::is_regular_file(probe_err, ec)) {
+        check(fs::file_size(probe_err, ec) <= 262144,
+              "type probe diagnostics stay bounded");
+    }
+    fs::remove_all(root, ec);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1750,6 +1793,7 @@ int main(int argc, char** argv) {
         {"external_compdb_mirror_remap", test_external_compdb_mirror_remap},
         {"non_cpp_language", test_non_cpp_language_is_typed_nodata},
         {"covering_test_reference_shape", test_covering_test_reference_shape},
+        {"default_arg_brace_signature_bounds", test_default_arg_brace_signature_bounds},
     };
 
     std::vector<CaseLog> logs(std::size(jobs));

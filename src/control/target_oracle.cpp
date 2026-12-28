@@ -10,6 +10,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <optional>
 #include <sstream>
 #include <string_view>
@@ -26,6 +27,18 @@ std::string read_text(const fs::path& p) {
     std::ostringstream ss;
     ss << in.rdbuf();
     return ss.str();
+}
+
+std::string read_text_capped(const fs::path& p, std::size_t max_bytes) {
+    std::ifstream in(p, std::ios::binary);
+    if (!in) return {};
+    std::string out;
+    out.resize(max_bytes);
+    in.read(out.data(), static_cast<std::streamsize>(max_bytes));
+    const std::streamsize got = in.gcount();
+    if (got < 0) return {};
+    out.resize(static_cast<std::size_t>(got));
+    return out;
 }
 
 std::string trim(std::string s) {
@@ -125,6 +138,56 @@ std::string shell_quote(const std::string& s) {
     }
     out.push_back('\'');
     return out;
+}
+
+/* A C++ type spelling interpolated into a probe must stay a type, never a
+ * declaration/body fragment. This is a fail-closed lexical guard: bounded
+ * length, no statement/brace/quote/operator characters, balanced `<...>`. */
+bool safe_type_spelling(const std::string& t) {
+    constexpr size_t kMaxTypeBytes = 256;
+    if (t.empty() || t.size() > kMaxTypeBytes) return false;
+    int angle = 0;
+    for (char c : t) {
+        const unsigned char u = static_cast<unsigned char>(c);
+        if (u < 0x20 || u == 0x7f) return false;
+        if (c == '{' || c == '}' || c == ';' || c == '=' || c == '(' || c == ')' ||
+            c == '[' || c == ']' || c == '"' || c == '\'' || c == '\\' || c == '#' ||
+            c == '/' || c == '|') {
+            return false;
+        }
+        if (c == '<') {
+            ++angle;
+        } else if (c == '>') {
+            if (--angle < 0) return false;
+        } else if (!(std::isalnum(u) != 0 || c == '_' || c == ':' || c == ' ' ||
+                     c == '\t' || c == ',' || c == '*' || c == '&' || c == '~' ||
+                     c == '.')) {
+            return false;
+        }
+    }
+    return angle == 0;
+}
+
+std::string bounded_field(const std::string& s, std::size_t max_bytes = 96) {
+    if (s.size() <= max_bytes) return s;
+    if (max_bytes <= 3) return s.substr(0, max_bytes);
+    return s.substr(0, max_bytes - 3) + "...";
+}
+
+/* Run a probe compile with bounded stderr capture and a wall-clock cap. The
+ * compiler can be made to print gigabytes for a pathological generated TU;
+ * piping through `head -c` bounds the file before it can fill memory/disk.
+ * `set -o pipefail` keeps the compiler's non-zero exit status observable. */
+int run_bounded_probe_cmd(const std::string& cmd, const fs::path& err_path,
+                          std::size_t max_err_bytes = 262144,
+                          unsigned timeout_s = 300) {
+    std::error_code ec;
+    fs::remove(err_path, ec);
+    const std::string script =
+        "set -o pipefail; timeout " + std::to_string(timeout_s) + "s " + cmd +
+        " 2>&1 | head -c " + std::to_string(max_err_bytes) + " > " +
+        shell_quote(err_path.string());
+    return cyber::childenv::run_shell("bash -c " + shell_quote(script), false).exit_code;
 }
 
 /* `text` with comments and string/char literal bodies replaced by spaces
@@ -449,24 +512,32 @@ std::vector<std::string> enclosing_scopes(const std::string& code, size_t upto) 
     return out;
 }
 
-size_t definition_signature_start(const std::string& code, size_t open_brace) {
-    size_t start = code.rfind('\n', open_brace);
+size_t definition_signature_start(const std::string& code, size_t name_pos) {
+    /* Walk upward from the line containing the declared name (never from the
+     * opening brace: a default argument such as `= {}` on an earlier line
+     * must not make the start land after the name and underflow the return
+     * type slice). Multi-line signatures and immediately preceding template
+     * headers are included; blank lines, access labels, comments and any
+     * previous statement/brace stop the walk. */
+    size_t start = code.rfind('\n', name_pos);
     start = (start == std::string::npos) ? 0 : start + 1;
     while (start > 0) {
-        /* start is the first character of a line; start-1 is the newline that
-         * ends the previous line. Search before it, and exclude it from the
-         * previous line's text, so a template header on the immediately
-         * preceding line is part of the signature. */
         const size_t prev_nl = (start >= 2) ? code.rfind('\n', start - 2)
                                            : std::string::npos;
         const size_t prev_start = (prev_nl == std::string::npos) ? 0 : prev_nl + 1;
-        const size_t prev_len = (start >= 1 && start - 1 > prev_start)
-                                    ? (start - 1 - prev_start)
-                                    : 0;
-        const std::string prev = code.substr(prev_start, prev_len);
-        if (prev.find_first_not_of(" \t\r") == std::string::npos) break;
-        if (prev.find(';') != std::string::npos || prev.find('}') != std::string::npos ||
-            prev.find('{') != std::string::npos || prev.find('#') != std::string::npos) {
+        size_t prev_end = start;
+        while (prev_end > prev_start &&
+               (code[prev_end - 1] == '\n' || code[prev_end - 1] == '\r')) {
+            --prev_end;
+        }
+        const std::string prev = trim(code.substr(prev_start, prev_end - prev_start));
+        if (prev.empty()) break;
+        if (prev.find(';') != std::string::npos ||
+            prev.find('}') != std::string::npos ||
+            prev.find('{') != std::string::npos || prev[0] == '#' ||
+            prev == "public:" || prev == "private:" || prev == "protected:" ||
+            prev.rfind("//", 0) == 0 || prev.rfind("/*", 0) == 0 ||
+            prev.rfind("*", 0) == 0) {
             break;
         }
         start = prev_start;
@@ -583,7 +654,8 @@ Definition find_definition_literal(const std::string& src, const std::string& sy
         d.close_paren = k - 1;
         d.open_brace = m;
         d.close_brace = end;
-        d.sig_start = definition_signature_start(src, m);
+        d.sig_start = definition_signature_start(src, d.name_pos);
+        if (d.sig_start > d.name_pos) d.sig_start = d.name_pos;
         return d;
     }
     return d;
@@ -1084,6 +1156,11 @@ bool assertion_message(const std::string& err, const char* msg) {
 TypeInfo classify_unknown_type(const std::string& type, const fs::path& source,
                                const OracleOptions& opt, const fs::path& scratch) {
     TypeInfo info;
+    if (!safe_type_spelling(type)) {
+        info.cls = TypeClass::NotAType;
+        info.detail = "invalid-type-spelling";
+        return info;
+    }
     const fs::path probe_src = scratch / "oracle_type_probe.cpp";
     const fs::path probe_err = scratch / "oracle_type_probe.err";
     {
@@ -1111,13 +1188,12 @@ TypeInfo classify_unknown_type(const std::string& type, const fs::path& source,
             << "static_assert(cyber_type_tag<" << type << ">() != 0, \"cyber-oracle:is-other\");\n";
     }
     const std::string cmd = opt.compiler + " " + opt.compile_flags + " -fsyntax-only " +
-                            shell_quote(probe_src.string()) + " 2>" +
-                            shell_quote(probe_err.string());
-    if (cyber::childenv::run_shell(cmd, false).exit_code == 0) {
+                            shell_quote(probe_src.string());
+    if (run_bounded_probe_cmd(cmd, probe_err) == 0) {
         info.cls = TypeClass::TrivialStruct;
         return info;
     }
-    const std::string err = read_text(probe_err);
+    const std::string err = read_text_capped(probe_err, 262144);
     if (assertion_message(err, "cyber-oracle:is-enum")) {
         info.cls = TypeClass::Enum;
     } else if (assertion_message(err, "cyber-oracle:is-arithmetic")) {
@@ -1956,9 +2032,8 @@ bool aggregate_init_compiles(const std::string& resolved_type,
             << "}\n";
     }
     const std::string cmd = opt.compiler + " " + opt.compile_flags + " -fsyntax-only " +
-                            shell_quote(probe_src.string()) + " 2>" +
-                            shell_quote(probe_err.string());
-    return cyber::childenv::run_shell(cmd, false).exit_code == 0;
+                            shell_quote(probe_src.string());
+    return run_bounded_probe_cmd(cmd, probe_err) == 0;
 }
 
 /* ---- observation planning for class-typed values ----------------------- */
@@ -1980,9 +2055,8 @@ bool probe_body_compiles(const fs::path& source, const OracleOptions& opt,
             << body;
     }
     const std::string cmd = opt.compiler + " " + opt.compile_flags + " -fsyntax-only " +
-                            shell_quote(probe_src.string()) + " 2>" +
-                            shell_quote(probe_err.string());
-    return cyber::childenv::run_shell(cmd, false).exit_code == 0;
+                            shell_quote(probe_src.string());
+    return run_bounded_probe_cmd(cmd, probe_err) == 0;
 }
 
 bool field_access_compiles(const std::string& type, const AggregateFields& af,
@@ -2385,9 +2459,8 @@ FixtureInference infer_fixture(const std::string& source, const std::string& cla
                          << "}\n";
             }
             const std::string cmd = opt.compiler + " " + opt.compile_flags +
-                                    " -fsyntax-only " + shell_quote(probe_src.string()) +
-                                    " 2>" + shell_quote(probe_err.string());
-            if (cyber::childenv::run_shell(cmd, false).exit_code == 0) {
+                                    " -fsyntax-only " + shell_quote(probe_src.string());
+            if (run_bounded_probe_cmd(cmd, probe_err) == 0) {
                 out.found = true;
                 out.decl = decl;
                 out.prelude = prelude;
@@ -2568,6 +2641,10 @@ Signature parse_signature(const std::string& source, const Definition& d,
     remove_word(ret_text, "constexpr");
 
     sig.ret = strip_reference(canonical_type(ret_text));
+    if (!sig.ret.empty() && !safe_type_spelling(sig.ret)) {
+        sig.reason = "unsupported-return-type:invalid-type-spelling";
+        return sig;
+    }
     const bool maybe_ctor = sig.ret.empty();
     if (!maybe_ctor) {
         std::string vec_elem;
@@ -2599,14 +2676,14 @@ Signature parse_signature(const std::string& source, const Definition& d,
                     plan_effect(resolved, source, src_path, opt, scratch, ns, classes);
                 if (plan.kind == EffectPlan::Kind::None ||
                     plan.kind == EffectPlan::Kind::Plain) {
-                    sig.reason = "unsupported-return-type:" + sig.ret;
+                    sig.reason = "unsupported-return-type:" + bounded_field(sig.ret);
                     return sig;
                 }
                 sig.ret_kind = RetKind::Class;
                 sig.ret_effect = plan.kind;
                 sig.ret_fields = plan.fields;
             } else {
-                sig.reason = "unsupported-return-type:" + sig.ret;
+                sig.reason = "unsupported-return-type:" + bounded_field(sig.ret);
                 return sig;
             }
             /* The driver is at global scope: name the return type exactly as
@@ -2735,6 +2812,10 @@ Signature parse_signature(const std::string& source, const Definition& d,
          * compiler as a broken driver. */
         if (prm.type.find('[') != std::string::npos) {
             sig.reason = "unsupported-parameter-type:array-parameter";
+            return sig;
+        }
+        if (!safe_type_spelling(canonical_type(prm.type))) {
+            sig.reason = "unsupported-parameter-type:invalid-type-spelling";
             return sig;
         }
         std::string canon = canonical_type(prm.type);
@@ -3493,6 +3574,11 @@ Probe probe_fixture(const fs::path& source, const std::string& class_name,
         probe.kind = ProbeKind::Free;
         return probe;
     }
+    if (!safe_type_spelling(class_name)) {
+        probe.kind = ProbeKind::Failed;
+        probe.detail = "invalid-class-name";
+        return probe;
+    }
     const fs::path probe_src = scratch / "oracle_probe.cpp";
     const fs::path probe_err = scratch / "oracle_probe.err";
     {
@@ -3517,15 +3603,14 @@ Probe probe_fixture(const fs::path& source, const std::string& class_name,
             << "int main() { return 0; }\n";
     }
     const std::string cmd = opt.compiler + " " + opt.compile_flags + " -fsyntax-only " +
-                            shell_quote(probe_src.string()) + " 2>" +
-                            shell_quote(probe_err.string());
-    const int rc = cyber::childenv::run_shell(cmd, false).exit_code;
+                            shell_quote(probe_src.string());
+    const int rc = run_bounded_probe_cmd(cmd, probe_err);
     if (rc == 0) {
         probe.kind = ProbeKind::Member;
         probe.trivially_copyable = true;
         return probe;
     }
-    const std::string err = read_text(probe_err);
+    const std::string err = read_text_capped(probe_err, 262144);
     /* A namespace (or any non-type) fails the first assertion. Check that
      * before the default-constructibility message: a compiler may report both
      * assertions, and misreading a namespace as a class is the worse error. */
@@ -3565,13 +3650,37 @@ bool baseline_covering_test_ok(const fs::path& test_path, const fs::path& src_pa
     std::error_code ec;
     fs::create_directories(scratch, ec);
     if (ec) return false;
+    /* A large target TU + test pair can be referenced by dozens of candidate
+     * symbols. Compiling it once per symbol turns a target ranking into an
+     * hours-long loop; cache the boolean by content identity (paths, flags,
+     * sizes, mtimes) so each distinct pair is compiled at most once. */
+    const auto file_sig = [](const fs::path& p) {
+        std::error_code fec;
+        const auto mt = fs::last_write_time(p, fec);
+        const auto sz = fs::file_size(p, fec);
+        return std::to_string(mt.time_since_epoch().count()) + ":" +
+               std::to_string(static_cast<unsigned long long>(fec ? 0 : sz));
+    };
+    const std::string cache_key =
+        test_path.string() + "\x1f" + src_path.string() + "\x1f" + opt.compiler +
+        "\x1f" + opt.compile_flags + "\x1f" + link + "\x1f" +
+        (run_baseline ? "1" : "0") + "\x1f" + file_sig(test_path) + "\x1f" +
+        file_sig(src_path);
+    thread_local std::map<std::string, bool> cache;
+    if (const auto hit = cache.find(cache_key); hit != cache.end()) return hit->second;
+    const auto remember = [&](bool value) {
+        if (cache.size() >= 512) cache.clear();
+        cache.emplace(cache_key, value);
+        return value;
+    };
     const std::string tag =
         cyber::core::sha256_hex(test_path.string()).substr(0, 12);
     const fs::path bin = scratch / ("oracle_cover_check_" + tag + ".bin");
     fs::remove(bin, ec);
-    const std::string build = opt.compiler + " " + opt.compile_flags + " -o " +
-                              shell_quote(bin.string()) + " " + shell_quote(src_path.string()) +
-                              " " + shell_quote(test_path.string()) + link + " >/dev/null 2>&1";
+    const std::string build = "timeout 300s " + opt.compiler + " " + opt.compile_flags +
+                              " -o " + shell_quote(bin.string()) + " " +
+                              shell_quote(src_path.string()) + " " +
+                              shell_quote(test_path.string()) + link + " >/dev/null 2>&1";
     bool ok = cyber::childenv::run_shell(build, false).exit_code == 0 &&
               fs::is_regular_file(bin, ec);
     if (ok && run_baseline) {
@@ -3580,7 +3689,7 @@ bool baseline_covering_test_ok(const fs::path& test_path, const fs::path& src_pa
         ok = cyber::childenv::run_shell(run, false).exit_code == 0;
     }
     fs::remove(bin, ec);
-    return ok;
+    return remember(ok);
 }
 
 } // namespace
@@ -3812,10 +3921,9 @@ Oracle resolve_oracle(const std::string& source_file, const std::string& symbol,
         const fs::path ref_err = scratch / ("oracle_ref_" + tag + ".err");
         const fs::path probe_bin = scratch / ("oracle_probe_" + tag + ".bin");
         {
-            std::string ref_cmd = subst(ref_compile_cmd, "{SRC}", src_path.string());
-            ref_cmd += " 2>" + shell_quote(ref_err.string());
-            if (cyber::childenv::run_shell(ref_cmd, false).exit_code != 0) {
-                const std::string errtext = read_text(ref_err);
+            const std::string ref_cmd = subst(ref_compile_cmd, "{SRC}", src_path.string());
+            if (run_bounded_probe_cmd(ref_cmd, ref_err) != 0) {
+                const std::string errtext = read_text_capped(ref_err, 262144);
                 size_t entry_line = 1;
                 {
                     std::string prefix = source;
@@ -3881,6 +3989,7 @@ Oracle resolve_oracle(const std::string& source_file, const std::string& symbol,
             fs::remove(probe_bin, rec);
         }
         g.ok = true;
+        g.reason.clear();
         g.covering_tests = {"<generated:differential:" + sym + ">"};
         g.compile_cmd = compile_cmd;
         g.test_cmd = "{BIN}";
