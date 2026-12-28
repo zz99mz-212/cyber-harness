@@ -1,0 +1,27 @@
+{
+  "schema": "cyber.portfolio.isolation.v1",
+  "description": "CW_30_36: two projects, an rc=42 restart and zero cross-project bleed. proj_b has a V1-first dependency on proj_a.",
+  "restart_rc": 42,
+  "dependency": {
+    "v1": "proj_a",
+    "child": "proj_b"
+  },
+  "projects": [
+    {
+      "id": "proj_a",
+      "root": "root_a",
+      "started_ns": 1000000000000,
+      "sla_duration_s": 3600,
+      "expected_cycles": 3,
+      "state_after": "COMPLETED"
+    },
+    {
+      "id": "proj_b",
+      "root": "root_b",
+      "started_ns": 2000000000000,
+      "sla_duration_s": 86400,
+      "expected_cycles": 1,
+      "state_after": "ACTIVE"
+    }
+  ]
+}

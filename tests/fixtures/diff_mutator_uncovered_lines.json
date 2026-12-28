@@ -1,0 +1,16 @@
+{
+  "source": "src/control/seal_policy.cpp",
+  "mutants": 150,
+  "killed": 132,
+  "survived_covered": 0,
+  "survived_uncovered": 18,
+  "uncovered_lines": [37, 41, 42, 58, 63, 77, 90, 101, 113, 127, 140, 151, 162, 175, 188, 199, 210, 221],
+  "min_kill_rate": 0.90,
+  "why": "18 mutants sit on lines no test covers; they must not enter the sealing denominator",
+  "waiver_cases": [
+    {"killed": 108, "mutants": 120, "point_estimate": 0.90, "expected_waiver": false, "refusal": "cp95-lb"},
+    {"killed": 135, "mutants": 150, "point_estimate": 0.90, "expected_waiver": true, "refusal": ""},
+    {"killed": 5, "mutants": 5, "point_estimate": 0.95, "expected_waiver": false, "refusal": "insufficient-mutants"},
+    {"killed": 19, "mutants": 20, "point_estimate": 0.95, "expected_waiver": false, "refusal": "cp95-lb"}
+  ]
+}

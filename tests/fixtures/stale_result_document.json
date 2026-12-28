@@ -1,0 +1,17 @@
+{
+  "schema": "cyber_stale_result_document.v1",
+  "description": "CW_30_40 negative control: a real stale-vs-fresh result document pair. The stale pair has pre_sha256 == post_sha256 (a crashed probe left the document untouched); the fresh pair has pre_sha256 != post_sha256 (the probe rewrote it). SHA-256 is over the exact document bytes, with no trailing newline.",
+  "stale": {
+    "document": "{\"probe\":\"contracts verify\",\"status\":\"PASS\",\"run\":7}",
+    "pre_sha256": "d993330eee4139c01f3d6dbb1b83b4078687d599919a0b85671325ac95f3e8cd",
+    "post_sha256": "d993330eee4139c01f3d6dbb1b83b4078687d599919a0b85671325ac95f3e8cd",
+    "verdict": "RED:contracts:stale-artifact"
+  },
+  "fresh": {
+    "pre_document": "{\"probe\":\"contracts verify\",\"status\":\"PASS\",\"run\":7}",
+    "post_document": "{\"probe\":\"contracts verify\",\"status\":\"PASS\",\"run\":8}",
+    "pre_sha256": "d993330eee4139c01f3d6dbb1b83b4078687d599919a0b85671325ac95f3e8cd",
+    "post_sha256": "518cadcc8c431fd3af42cfab63db315d27642a9dac515075ed42367ea33caa4b",
+    "verdict": "PASS"
+  }
+}

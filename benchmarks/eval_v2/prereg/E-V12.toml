@@ -1,0 +1,18 @@
+# Plan 38 canonical prereg for E-V12 (EXP-30).
+# fixture_sha256 is typed NODATA:fixture-absent until a real corpus is sealed.
+experiment_id = "E-V12"
+plan16_id = "EXP-30"
+hypothesis = "Small-model PDR/RTV grammar and escalation controls against difficulty-only"
+primary_metric = "resolve_rate"
+direction = "higher_is_better"
+mde = 0.05
+alpha = 0.05
+power = 0.80
+holm_family = "F5"
+n_tasks = 60
+seeds = [101, 202, 303]
+control_id = "difficulty_only_router"
+fixture_sha256 = "NODATA:fixture-absent"
+grader_sha256 = "be1fa3cbb47b0d9aa833703a8f74b31c4363075740b92e94cfabb321d5b7a6a5"
+kill_line = "pdr_fails_single_pass_or_escalation_loses_control"
+retire_cond = "retire_if_escalation_fails_difficulty_control"

@@ -1,0 +1,60 @@
+{
+  "case": "llm_outranks_template_no_pipe_collision",
+  "plan_signatures": [
+    "02-control.md cybernetic control plane governor seven phase dag",
+    "07-metrology.md measurement receipts roofline calibration gap register"
+  ],
+  "seeds": [
+    {
+      "id": "seed-gap-file",
+      "kind": "gap",
+      "text": "close the ranking gap in plan_gaps",
+      "target_file": "src/control/plan_gaps.cpp",
+      "target_symbol": "",
+      "plane": "L2",
+      "weight": 1,
+      "scale": "Function",
+      "evidence": "fixture:seed-gap-file"
+    }
+  ],
+  "llm_proposals": [
+    {
+      "title": "Macro architecture idea 0",
+      "thesis": "the first empty-target proposal must survive dedupe",
+      "acceptance_test": "metric=surviving proposal count; control=template fallback count; threshold=two proposals survive",
+      "target_file": "",
+      "target_symbol": "",
+      "scale": "Component",
+      "rationale": "llm proposal 0"
+    },
+    {
+      "title": "Macro architecture idea 1",
+      "thesis": "the second empty-target proposal must not collide on the pipe key",
+      "acceptance_test": "metric=distinct proposal titles; control=legacy pipe key; threshold=two distinct titles survive",
+      "target_file": "",
+      "target_symbol": "",
+      "scale": "Component",
+      "rationale": "llm proposal 1"
+    }
+  ],
+  "same_target_control": [
+    {
+      "title": "Targeted idea A",
+      "thesis": "first proposal for one real target",
+      "acceptance_test": "metric=accepted targeted proposals; control=empty target; threshold=one accepted",
+      "target_file": "src/control/plan_gaps.cpp",
+      "target_symbol": "rank_gaps",
+      "scale": "Function",
+      "rationale": "targeted control A"
+    },
+    {
+      "title": "Targeted idea B",
+      "thesis": "second proposal for the same real target must be deduped",
+      "acceptance_test": "metric=accepted targeted proposals; control=empty target; threshold=one accepted",
+      "target_file": "src/control/plan_gaps.cpp",
+      "target_symbol": "rank_gaps",
+      "scale": "Function",
+      "rationale": "targeted control B"
+    }
+  ]
+}

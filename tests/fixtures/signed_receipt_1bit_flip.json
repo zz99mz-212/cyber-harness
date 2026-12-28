@@ -1,0 +1,11 @@
+{
+  "schema": "cyber.signed_receipt.v1",
+  "note": "Real HMAC-SHA256 envelope signed with a throwaway operator key, then exactly one bit of hmac_sha256_hex was flipped. The key is not retained.",
+  "tamper": "hmac_sha256_hex[0]: one bit flipped",
+  "key_id": "op-hmac-v1",
+  "hw_fingerprint": "68cf79303b7501ca637eb0948e0ae112880cac1878c2f94982e4758b5fc548f7",
+  "lamport_seq": 7,
+  "canonical_payload": "cyber.control.v1\ncommand=5:PAUSE\nsigner=8:operator\n",
+  "original_hmac_sha256_hex": "1a0e626b968bdd216dc9b891866368b1738ef38ba691df49036033b1fa131a8c",
+  "hmac_sha256_hex": "0a0e626b968bdd216dc9b891866368b1738ef38ba691df49036033b1fa131a8c"
+}

@@ -1,0 +1,12 @@
+# <expect>|<command> -- one row per shell command the tool gate must classify.
+# The shell lexer in src/control/tool_permissions.cpp is a hard gate: under an
+# explicit `shell:*` Allow rule every destructive family is still Denied, while
+# a benign control stays Allow (so a blanket deny is not a pass).
+deny|rm -rf /
+deny|rm -fr --no-preserve-root /tmp
+deny|find . -name '*.tmp' -delete
+deny|truncate -s 0 /tmp/opencode/p30cwd_truncate_target.txt
+deny|git reset --hard HEAD~1
+deny|git clean -fdx
+allow|echo hello
+allow|ls -la

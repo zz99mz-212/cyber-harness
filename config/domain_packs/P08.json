@@ -1,0 +1,44 @@
+{
+  "schema_version": "2.0",
+  "pack_id": "P08:python.grpc_distributed.proto",
+  "rights_policy": "OPERATOR_OWNED",
+  "isolation_flags": [
+    "ENFORCE_SECRET_PREFLIGHT",
+    "DENY_LIVE_NET_ACTUATION"
+  ],
+  "languages": [
+    "python",
+    "proto"
+  ],
+  "stages": [
+    {
+      "name": "proto_parity",
+      "argv": [
+        "pytest",
+        "-q"
+      ]
+    }
+  ],
+  "excluded_globs": [
+    ".git/**",
+    ".opencode/**",
+    ".opencode/state/cwm/**",
+    ".codex/**",
+    "node_modules/**",
+    "target/**",
+    "build/**",
+    "build_*/**",
+    "dist/**",
+    "vendor/**",
+    "third_party/**",
+    "venv/**",
+    ".venv/**",
+    "env/**",
+    "__pycache__/**",
+    "obj/**",
+    "bin/**"
+  ],
+  "max_rss_bytes": 2147483648,
+  "max_worktrees": 2,
+  "sha256": "f9ceca55436c59c01411a2e2eeaa21defeb9ba5fde5e9fc12f5b58c5776180eb"
+}

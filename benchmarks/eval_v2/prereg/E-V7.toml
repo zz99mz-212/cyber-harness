@@ -1,0 +1,18 @@
+# Plan 38 canonical prereg for E-V7 (EXP-25).
+# fixture_sha256 is typed NODATA:fixture-absent until a real corpus is sealed.
+experiment_id = "E-V7"
+plan16_id = "EXP-25"
+hypothesis = "Role-flip surface honesty and blind-judge conformity separation"
+primary_metric = "verified_coverage"
+direction = "higher_is_better"
+mde = 0.1
+alpha = 0.05
+power = 0.80
+holm_family = "F4"
+n_tasks = 60
+seeds = [101, 202, 303]
+control_id = "peer_exposed_judge"
+fixture_sha256 = "NODATA:fixture-absent"
+grader_sha256 = "a369282930fbd22c21200fbee5d69448633fec4af6a48f716078b0391609f8cc"
+kill_line = "vacuous_spec_accepted_or_peer_drop_gt_5pp"
+retire_cond = "retire_if_blind_judge_drops"

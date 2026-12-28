@@ -1,0 +1,58 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="using:CyberMissionControl.Controls"
+             x:Class="CyberMissionControl.Controls.FrontierArenaView"
+             x:DataType="ctrl:FrontierArenaViewModel"
+             Background="#0B0F14">
+
+  <Design.DataContext>
+    <ctrl:FrontierArenaViewModel />
+  </Design.DataContext>
+
+  <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="12">
+
+    <!-- ===== header: arena lifecycle summary ===== -->
+    <Border Grid.Row="0" Background="#111722" BorderBrush="#243044" BorderThickness="1"
+            CornerRadius="6" Padding="10,8">
+      <StackPanel Spacing="4">
+        <TextBlock Text="FRONTIER ARENA" FontWeight="Bold" FontSize="14" Foreground="#E6EDF3" />
+        <TextBlock Text="{Binding ArenaSummary}" FontSize="12" Foreground="#00E5A0" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+
+    <TextBlock Grid.Row="1" Text="{Binding ActiveEngineText}" FontSize="11" Foreground="#58A6FF" Margin="0,8" />
+
+    <!-- ===== engine table ===== -->
+    <ScrollViewer Grid.Row="2">
+      <StackPanel Spacing="2">
+        <Grid ColumnDefinitions="130,130,100,100,100,*" Margin="0,0,0,4">
+          <TextBlock Grid.Column="0" Text="ENGINE" FontSize="10" Foreground="#7FB2FF" />
+          <TextBlock Grid.Column="1" Text="STATUS" FontSize="10" Foreground="#7FB2FF" />
+          <TextBlock Grid.Column="2" Text="ORACLE" FontSize="10" Foreground="#7FB2FF" />
+          <TextBlock Grid.Column="3" Text="NULL ABLATION" FontSize="10" Foreground="#7FB2FF" />
+          <TextBlock Grid.Column="4" Text="TOST EFFECT" FontSize="10" Foreground="#7FB2FF" />
+          <TextBlock Grid.Column="5" Text="NOTE" FontSize="10" Foreground="#7FB2FF" />
+        </Grid>
+        <ItemsControl ItemsSource="{Binding Engines}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="ctrl:FrontierEngineRow">
+              <Grid ColumnDefinitions="130,130,100,100,100,*" Margin="0,2">
+                <TextBlock Grid.Column="0" Text="{Binding EngineId}" FontFamily="Monospace" FontSize="11" Foreground="#E6EDF3" />
+                <TextBlock Grid.Column="1" Text="{Binding Status}" FontFamily="Monospace" FontSize="11" Foreground="#8BD5CA" />
+                <TextBlock Grid.Column="2" Text="{Binding OraclePassText}" FontFamily="Monospace" FontSize="11" Foreground="#00E5A0" />
+                <TextBlock Grid.Column="3" Text="{Binding NullPassText}" FontFamily="Monospace" FontSize="11" Foreground="#FFD166" />
+                <TextBlock Grid.Column="4" Text="{Binding TostEffectText}" FontFamily="Monospace" FontSize="11" Foreground="#58A6FF" />
+                <TextBlock Grid.Column="5" Text="{Binding Note}" FontFamily="Monospace" FontSize="11" Foreground="#8B949E"
+                           TextTrimming="CharacterEllipsis" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="{Binding EnginesEmptyText}" FontSize="11" Foreground="#E3B341" Margin="0,6" />
+      </StackPanel>
+    </ScrollViewer>
+
+    <TextBlock Grid.Row="3" Text="{Binding SourceChip}" FontSize="10" Foreground="#8B949E" Margin="0,8,0,0" />
+
+  </Grid>
+</UserControl>

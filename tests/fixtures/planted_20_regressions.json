@@ -1,0 +1,37 @@
+{
+  "why": "20 planted regressions, each owning exactly one test; the object cache is keyed by the exact tree bytes",
+  "units": [
+    {"source": "src/unit_0.cpp", "test": "tests/test_unit_0.cpp"},
+    {"source": "src/unit_1.cpp", "test": "tests/test_unit_1.cpp"},
+    {"source": "src/unit_2.cpp", "test": "tests/test_unit_2.cpp"},
+    {"source": "src/unit_3.cpp", "test": "tests/test_unit_3.cpp"},
+    {"source": "src/unit_4.cpp", "test": "tests/test_unit_4.cpp"},
+    {"source": "src/unit_5.cpp", "test": "tests/test_unit_5.cpp"},
+    {"source": "src/unit_6.cpp", "test": "tests/test_unit_6.cpp"},
+    {"source": "src/unit_7.cpp", "test": "tests/test_unit_7.cpp"},
+    {"source": "src/unit_8.cpp", "test": "tests/test_unit_8.cpp"},
+    {"source": "src/unit_9.cpp", "test": "tests/test_unit_9.cpp"},
+    {"source": "src/unit_10.cpp", "test": "tests/test_unit_10.cpp"},
+    {"source": "src/unit_11.cpp", "test": "tests/test_unit_11.cpp"},
+    {"source": "src/unit_12.cpp", "test": "tests/test_unit_12.cpp"},
+    {"source": "src/unit_13.cpp", "test": "tests/test_unit_13.cpp"},
+    {"source": "src/unit_14.cpp", "test": "tests/test_unit_14.cpp"},
+    {"source": "src/unit_15.cpp", "test": "tests/test_unit_15.cpp"},
+    {"source": "src/unit_16.cpp", "test": "tests/test_unit_16.cpp"},
+    {"source": "src/unit_17.cpp", "test": "tests/test_unit_17.cpp"},
+    {"source": "src/unit_18.cpp", "test": "tests/test_unit_18.cpp"},
+    {"source": "src/unit_19.cpp", "test": "tests/test_unit_19.cpp"}
+  ],
+  "object_cache": {
+    "compiler_identity": "g++ 13.3.0",
+    "flags": "-std=c++23 -O3 -mavx2 -mfma -ffp-contract=off",
+    "tree": {
+      "include/cyber/cached.hpp": "#pragma once\nstruct Cached { int value = 7; };\n",
+      "src/cached.cpp": "#include \"cyber/cached.hpp\"\nint cached_value() { return Cached{}.value; }\n"
+    },
+    "mutated_tree": {
+      "include/cyber/cached.hpp": "#pragma once\nstruct Cached { int value = 8; };\n",
+      "src/cached.cpp": "#include \"cyber/cached.hpp\"\nint cached_value() { return Cached{}.value; }\n"
+    }
+  }
+}

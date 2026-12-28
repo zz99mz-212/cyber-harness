@@ -1,0 +1,4 @@
+# Negative fixture: an individual typed into two disjoint classes.
+<urn:ex:Person> <http://www.w3.org/2002/07/owl#disjointWith> <urn:ex:Company> .
+<urn:ex:acme> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <urn:ex:Company> .
+<urn:ex:acme> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <urn:ex:Person> .

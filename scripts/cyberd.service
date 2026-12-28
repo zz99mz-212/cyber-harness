@@ -1,0 +1,26 @@
+[Unit]
+Description=Cybernetic Dual-Engine Autonomous Supervisor Daemon
+After=network-online.target local-fs.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/var/lib/cyber-harness
+EnvironmentFile=-/etc/cyber-harness/cyberd.env
+ExecStart=/usr/local/bin/cyberd --daemon
+Restart=on-failure
+RestartForceExitStatus=42
+RestartSec=2
+TimeoutStopSec=30
+KillMode=mixed
+KillSignal=SIGTERM
+NoNewPrivileges=true
+LimitNOFILE=65536
+MemoryHigh=448M
+MemoryMax=512M
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=cyberd
+
+[Install]
+WantedBy=multi-user.target

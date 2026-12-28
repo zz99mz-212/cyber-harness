@@ -1,0 +1,18 @@
+# Plan 38 canonical prereg for E-V16 (EXP-34).
+# fixture_sha256 is typed NODATA:fixture-absent until a real corpus is sealed.
+experiment_id = "E-V16"
+plan16_id = "EXP-34"
+hypothesis = "Eight-class knowledge mobilization battery across local and cloud models"
+primary_metric = "class_advantage"
+direction = "higher_is_better"
+mde = 0.05
+alpha = 0.05
+power = 0.80
+holm_family = "F5"
+n_tasks = 60
+seeds = [101, 202, 303]
+control_id = "closed_book_naive_rag"
+fixture_sha256 = "NODATA:fixture-absent"
+grader_sha256 = "b33b77e856c54c26b585ff1feac875c8208b8b4741cb2a1ce389fa0d47e11f1d"
+kill_line = "class_fails_naive_rag_or_hidden_regression"
+retire_cond = "retire_if_class_loses_naive_rag"

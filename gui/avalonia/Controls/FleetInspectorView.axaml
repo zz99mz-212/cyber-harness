@@ -1,0 +1,69 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="using:CyberMissionControl.Controls"
+             x:Class="CyberMissionControl.Controls.FleetInspectorView"
+             x:DataType="ctrl:FleetInspectorViewModel"
+             Background="#0B0F14">
+
+  <Design.DataContext>
+    <ctrl:FleetInspectorViewModel />
+  </Design.DataContext>
+
+  <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="12">
+
+    <!-- ===== header: lane summary + measured frontier badges ===== -->
+    <Border Grid.Row="0" Background="#111722" BorderBrush="#243044" BorderThickness="1"
+            CornerRadius="6" Padding="10,8">
+      <StackPanel Orientation="Horizontal" Spacing="16">
+        <TextBlock Text="FLEET INSPECTOR" FontWeight="Bold" FontSize="14" Foreground="#E6EDF3" />
+        <TextBlock Text="{Binding ActiveLaneSummary}" FontSize="12" Foreground="#00E5A0" />
+        <TextBlock Text="{Binding TokamakSafetyText}" FontSize="12" Foreground="#8B949E" />
+        <TextBlock Text="{Binding FloquetOrderText}" FontSize="12" Foreground="#8B949E" />
+        <TextBlock Text="{Binding CmbeiScoreText}" FontSize="12" Foreground="#58A6FF" />
+      </StackPanel>
+    </Border>
+
+    <!-- ===== lanes table header ===== -->
+    <Grid Grid.Row="1" ColumnDefinitions="110,120,80,110,80,90,*" Margin="0,10,0,4">
+      <TextBlock Grid.Column="0" Text="LANE" FontSize="10" Foreground="#7FB2FF" />
+      <TextBlock Grid.Column="1" Text="STATE" FontSize="10" Foreground="#7FB2FF" />
+      <TextBlock Grid.Column="2" Text="PID" FontSize="10" Foreground="#7FB2FF" />
+      <TextBlock Grid.Column="3" Text="DIFF (+/-)" FontSize="10" Foreground="#7FB2FF" />
+      <TextBlock Grid.Column="4" Text="RESUMES" FontSize="10" Foreground="#7FB2FF" />
+      <TextBlock Grid.Column="5" Text="RSS (MiB)" FontSize="10" Foreground="#7FB2FF" />
+      <TextBlock Grid.Column="6" Text="NOTE" FontSize="10" Foreground="#7FB2FF" />
+    </Grid>
+
+    <!-- ===== lanes table body ===== -->
+    <ScrollViewer Grid.Row="2">
+      <StackPanel Spacing="2">
+        <ItemsControl ItemsSource="{Binding Lanes}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="ctrl:FleetLaneRow">
+              <Grid ColumnDefinitions="110,120,80,110,80,90,*" Margin="0,2">
+                <TextBlock Grid.Column="0" Text="{Binding LaneId}" FontFamily="Monospace" FontSize="11" Foreground="#E6EDF3" />
+                <TextBlock Grid.Column="1" Text="{Binding State}" FontFamily="Monospace" FontSize="11" Foreground="#8BD5CA" />
+                <TextBlock Grid.Column="2" Text="{Binding PidText}" FontFamily="Monospace" FontSize="11" Foreground="#E6EDF3" />
+                <TextBlock Grid.Column="3" Text="{Binding DiffSummary}" FontFamily="Monospace" FontSize="11" Foreground="#FFD166" />
+                <TextBlock Grid.Column="4" Text="{Binding ResumeAttemptsText}" FontFamily="Monospace" FontSize="11" Foreground="#E6EDF3" />
+                <TextBlock Grid.Column="5" Text="{Binding PeakRssText}" FontFamily="Monospace" FontSize="11" Foreground="#E6EDF3" />
+                <TextBlock Grid.Column="6" Text="{Binding StatusNote}" FontFamily="Monospace" FontSize="11" Foreground="#8B949E"
+                           TextTrimming="CharacterEllipsis" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="{Binding LanesEmptyText}" FontSize="11" Foreground="#E3B341" Margin="0,6" />
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- ===== zero-alloc telemetry strip + provenance ===== -->
+    <StackPanel Grid.Row="3" Spacing="4" Margin="0,8,0,0">
+      <ctrl:ZeroAllocTelemetryCanvas Height="72"
+                                    MaxScale="{Binding TelemetryMaxScale}"
+                                    WarnThreshold="{Binding TelemetryWarnThreshold}" />
+      <TextBlock Text="{Binding SourceChip}" FontSize="10" Foreground="#8B949E" />
+    </StackPanel>
+
+  </Grid>
+</UserControl>

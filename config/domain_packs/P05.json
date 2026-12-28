@@ -1,0 +1,64 @@
+{
+  "schema_version": "2.0",
+  "pack_id": "P05:web.flask_react_islands.make",
+  "rights_policy": "OPERATOR_OWNED",
+  "isolation_flags": [
+    "ENFORCE_SECRET_PREFLIGHT",
+    "DENY_PARENT_DIR_WRITES"
+  ],
+  "languages": [
+    "python",
+    "ts",
+    "tsx",
+    "html",
+    "css"
+  ],
+  "stages": [
+    {
+      "name": "pytest",
+      "argv": [
+        "pytest",
+        "-q"
+      ]
+    },
+    {
+      "name": "frontend_build",
+      "argv": [
+        "npm",
+        "run",
+        "build"
+      ],
+      "when_present": "package.json"
+    },
+    {
+      "name": "governance_checks",
+      "argv": [
+        "make",
+        "check"
+      ],
+      "when_present": "Makefile"
+    }
+  ],
+  "excluded_globs": [
+    ".git/**",
+    ".opencode/**",
+    ".opencode/state/cwm/**",
+    ".codex/**",
+    "node_modules/**",
+    "target/**",
+    "build/**",
+    "build_*/**",
+    "dist/**",
+    "vendor/**",
+    "third_party/**",
+    "venv/**",
+    ".venv/**",
+    "env/**",
+    "__pycache__/**",
+    "obj/**",
+    "bin/**"
+  ],
+  "max_rss_bytes": 2147483648,
+  "max_worktrees": 4,
+  "sha256": "e22519aa03f754c6e9647232609e9cad14aed9f2051ab8fcc8d6935393f2ce36"
+}

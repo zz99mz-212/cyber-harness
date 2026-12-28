@@ -1,0 +1,2 @@
+# Negative fixture: out-of-subset OWL construct must be a typed refusal.
+<urn:ex:R> <http://www.w3.org/2002/07/owl#hasSelf> "true" .

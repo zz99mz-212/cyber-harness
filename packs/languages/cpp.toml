@@ -1,0 +1,21 @@
+[language]
+id = "cpp"
+display_name = "C++23 (Native AVX2/FMA)"
+extensions = [".cpp", ".cc", ".cxx", ".hpp", ".hh", ".h", ".ixx"]
+ast_parser = "tree-sitter-cpp"
+
+[toolchain]
+compiler = "g++"
+standard = "c++23"
+flags = ["-std=c++23", "-O3", "-mavx2", "-mfma", "-fno-fast-math", "-ffp-contract=off", "-Wall", "-Wextra", "-Werror"]
+sanitizer_flags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"]
+build_cmd = "cmake --build build -j"
+test_cmd = "ctest --test-dir build --output-on-failure"
+
+[mutation]
+engine = "mull-runner-17"
+min_kill_rate = 0.85
+
+[hygiene]
+forbid_fast_math = true
+require_zero_warnings = true

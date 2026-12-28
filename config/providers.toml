@@ -1,0 +1,143 @@
+# Cybernetic Harness v2 - provider registry
+#
+# The harness owns the session. A provider entry declares WHERE and HOW to
+# reach a model; it never contains a key. api_key_env names the environment
+# variable that the harness reads at call time (mode 600 .env or the process
+# environment). base_url / model ids / key env names are operator-editable
+# facts: correct them here when a provider changes its surface.
+#
+# Selection: requested provider wins when enabled + unexpired + available,
+# else the highest-priority available provider. expires_iso8601 is a lease:
+# an expired or unreadable date is skipped and recorded in the receipt.
+
+[routing]
+# Canonical routing policy (Plan 30 §7.4.1A). "auto" picks among every
+# active available provider. (SubQ retired 2026-12-21: no longer free.)
+default_provider = "auto"
+cross_provider_failover = true
+# A model error retries sibling models before a provider is ever retired.
+retry_sibling_models_before_retire = true
+# Refusal / invalid output is validated inside the executor, so it fails over
+# instead of scoring as an AIMD success.
+validate_output_inside_executor = true
+# CW_TOKEN_CAP_BAN: a tiny max_tokens cap is an error, not a silent truncation.
+token_cap_ban = true
+# Capability policy (see include/cyber/provider_registry.hpp). "none" is the
+# cut-wire: ranking is unchanged until an operator opts in. Other values:
+# "cost" (declared $/Mtok), "privacy" (prefer local), "latency" (prefer local).
+locality_policy = "none"
+# An UNKNOWN capability is never assumed present: "annotate" keeps the model
+# with a typed NODATA in its reason, "exclude" drops it. A KNOWN-absent
+# capability is always excluded.
+capability_unknown_policy = "annotate"
+# Runtime capability probing (see discover_capabilities()): when true the
+# harness may send ONE smallest-legal request per UNKNOWN capability
+# (tools / json_mode / system_prompt / streaming) and record the evidence in
+# the capability matrix. Off by default: a probe costs a request and some
+# providers bill it. A 401/429/timeout is recorded as
+# NODATA:probe-inconclusive:<reason>, never as "unsupported". Context windows
+# come from the models endpoint and cost/rpm from config only - they are
+# never guessed or probed.
+probe_capabilities = false
+
+# SubQ provider retired 2026-12-21 (no longer free). Active providers live below.
+# Any TOML entry with kind/name "subq" or host api.subq.ai fails closed in
+# ProviderRegistry, ModelRouter, provider_transport, and SubqClient.
+
+[[provider]]
+name = "cyber_llama"
+kind = "openai_compatible"
+base_url = "http://127.0.0.1:8080/v1"
+api_key_env = "CYBER_LLAMA_API_KEY"
+# Primary local inference engine (cyber-llama OpenAI-compatible server).
+# Discovers loaded model(s) from GET {base_url}/models at runtime.
+model_ids = []
+context_window_tokens = 0
+priority = 50
+enabled = true
+dialect = "openai_compat"
+# Measured from llama-server /props chat_template_caps on 2026-12-28:
+# supports_tools=true, supports_system_role/content=true; streaming is the
+# OpenAI-compatible SSE path. Context window is discovered per resident model.
+supports_tools = true
+supports_system_prompt = true
+supports_streaming = true
+locality = "local"
+headers.user-agent = "cyber-harness/2.0"
+
+[[provider]]
+# Deprecated historical entry: superseded by cyber_llama (http://127.0.0.1:8080/v1).
+# Plan 42 INV-42-1 / LT-02: the active LM Studio config files are archived
+# read-only under config/archive/ (archived-20261222). This entry stays
+# disabled for historical config compatibility; production routing has no
+# LM Studio endpoint dependency and no silent fallback to this entry.
+name = "lmstudio"
+kind = "lmstudio"
+base_url = "http://127.0.0.1:1234/v1"
+api_key_env = "LMSTUDIO_API_KEY"
+# No hardcoded model id or window: the local server is the authority.
+# cyberd discovers every published model at startup (GET /api/v0/models),
+# ranks them, registers each real window and replaces this list. A failed
+# discovery is a typed NODATA, never a stale 8k guess. One model is resident
+# at a time; the residency manager swaps under the VRAM lock.
+model_ids = []
+context_window_tokens = 0
+priority = 20
+enabled = false
+dialect = "llama_gbnf"
+# The local LM Studio chat surface declares no tool schema (model_router.cpp
+# tool_capable policy), so tools are KNOWN-absent here - the one capability a
+# tool-requiring task must never route to. Everything else undeclared is NODATA.
+supports_tools = false
+locality = "local"
+headers.user-agent = "cyber-harness/2.0"
+
+[[provider]]
+name = "opencode-go"
+kind = "openai_compatible"
+base_url = "https://opencode.ai/zen/v1"
+api_key_env = "OPENCODE_GO_API_KEY"
+# Measured from GET {base_url}/models on 2026-12-17 with a non-browser
+# User-Agent (the default Python UA is Cloudflare-blocked with "error code:
+# 1010"; cyber-harness/2.0 is served). model ids and windows are
+# operator-editable facts; registry discovery replaces them once a production
+# HttpClient is wired. The key is imported from the installed OpenCode auth
+# store when .env does not set it.
+# muse-spark-1.3-contributor is NOT served (HTTP 400 "Model is unavailable").
+# subq-savant-1.4-free was removed 2026-12-21 when SubQ retired as no longer free.
+model_ids = ["big-pickle"]
+free_only = true
+context_window_tokens = 200000
+# Measured per-model windows from limit.context (2026-12-17).
+model_windows."big-pickle" = 200000
+priority = 40
+enabled = true
+# The opencode.ai surface accepts reasoning_effort; "medium" is its default.
+supports_reasoning_effort = true
+allowed_reasoning_efforts = ["low", "medium", "high"]
+default_reasoning_effort = "medium"
+dialect = "openai_compat"
+# Declared surface policy, not a measurement; cost/rpm/streaming/json mode
+# remain NODATA until probed.
+supports_tools = true
+locality = "cloud"
+headers.session-affinity = "harness-owned"
+headers.user-agent = "cyber-harness/2.0"
+
+[[provider]]
+name = "opencode-zen"
+kind = "openai_compatible"
+base_url = "https://opencode.ai/zen/v1"
+api_key_env = "OPENCODE_ZEN_API_KEY"
+model_ids = ["big-pickle"]
+context_window_tokens = 200000
+priority = 35
+enabled = true
+# Never emit an unsupported reasoning_effort field to this surface.
+supports_reasoning_effort = false
+dialect = "openai_compat"
+# Declared surface policy (see opencode-go above); the rest stays NODATA.
+supports_tools = true
+locality = "cloud"
+headers.session-affinity = "harness-owned"
+headers.user-agent = "cyber-harness/2.0"

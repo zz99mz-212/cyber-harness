@@ -1,0 +1,68 @@
+# Cybernetic Harness v2 — Native LM Studio (route_kind='local-http') Configuration
+
+[transport]
+route_kind = "local-http"
+route_id = "local-http:lmstudio"
+base_url = "http://127.0.0.1:1234/v1"
+loopback_only = true
+allowed_hosts = ["127.0.0.1", "localhost", "::1"]
+cli_subprocesses_allowed = 0
+connect_timeout_ms = 3000
+read_timeout_ms = 30000
+prefill_timeout_ms = 180000
+token_stall_timeout_ms = 30000
+
+[fleet_2026]
+# Calibrated 2026 8 GiB VRAM / RAM local workhorses (Plan 05 §3.1)
+primary_surgical_workhorse = "gemma-4-e4b"
+cpu_native_drafter = "lfm2.5-2.6b"
+deep_reasoning_4b = "qwen3.5-4b"
+deep_reasoning_9b = "qwen3.5-9b"
+ornith_surgical_9b = "ornith-1.5-9b"
+mellum_moe_12b = "mellum2.1-12b-a2.5b-instruct"
+boilerplate_vision_critic = "gemma-4-e2b"
+retired_for_codegen = ["lfm2.5-1.2b"]
+
+[vram_kv_cliff_guard]
+# RX 6600 prepared contract: the resident slab may never exceed 7,680 MiB
+# (zero GTT spill), so the KV-cliff guard plans against that ceiling, not the
+# card's nominal 8 GiB. (q8_0 K-cache prevents q4_0 Qwen3/MoE degradation.)
+vram_budget_mib = 7680
+safety_reserve_mib = 384
+kv_quant = "q8_0"
+kv_quant_fallback = "f16"
+enforce_full_gpu_layer_residency = true
+
+[residency]
+# Strictly ONE resident model; the process-wide GpuVramLock is held across
+# load AND the chat stream, and the 120 s dwell timestamp is shared through
+# dwell_state_path so a fresh process honours the same window.
+lock_path = ".cyber/locks/gpu_vram.lock"
+dwell_state_path = "/tmp/opencode/lmstudio_dwell.json"
+max_resident_models = 1
+min_residency_dwell_s = 120
+unload_on_quiet_entry = true
+
+[decoder_two_stage]
+# Stage 3A unconstrained CoT before Stage 3B CFG-locked AST-hole emission
+stage_3a_unconstrained_think = true
+# 0 = DERIVE the think budget from the loaded model's discovered context window
+# and reasoning ratio (window * ratio, floor 1,024, never above the window).
+# A positive value is an explicit operator override; 512 held a 4M-context
+# reasoning model to a small model's budget and aborted long synthesis.
+stage_3a_max_think_tokens = 0
+stage_3b_cfg_lock = true
+
+[quiet_hours_and_thermal]
+# LEVI 90/10 thermal & quiet-hours guard (21:00-09:00 local / >=76.0 C GPU)
+quiet_hours_start = 21
+quiet_hours_end = 9
+timezone = "local"                 # real OS localtime_r() - never a hardcoded hour
+gpu_thermal_ceiling_c = 76.0
+
+[session_sovereignty]
+authority = "native_hns"
+receipt_chain_verifier = "avx2_8lane_sha256"
+kg_compaction_trigger_pct = 75
+aimd_initial_concurrency = 8
+aimd_max_concurrency = 64

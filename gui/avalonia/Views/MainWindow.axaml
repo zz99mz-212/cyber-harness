@@ -1,0 +1,1581 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:CyberMissionControl.ViewModels"
+        xmlns:interop="using:CyberMissionControl.Interop"
+        xmlns:rendering="using:CyberMissionControl.Rendering"
+        xmlns:controls="using:CyberMissionControl.Controls"
+        x:Class="CyberMissionControl.Views.MainWindow"
+        x:DataType="vm:MissionControlViewModel"
+        Title="Cybernetic Harness v2 — Mission Control (0 MB GPU VRAM)"
+        Width="1920" Height="1080"
+        WindowState="FullScreen"
+        Background="#0A0F17"
+        Foreground="#EAF2FF">
+
+  <!-- Design tokens mirrored from Assets/tokens.v1.json (schema cyber.design.tokens.v1).
+       Every new cockpit surface uses DynamicResource so a theme swap needs no code change. -->
+  <Window.Resources>
+    <SolidColorBrush x:Key="Token.bg.canvas" Color="#0B0F14" />
+    <SolidColorBrush x:Key="Token.bg.rail" Color="#111722" />
+    <SolidColorBrush x:Key="Token.bg.card" Color="#161E2C" />
+    <SolidColorBrush x:Key="Token.border.subtle" Color="#243044" />
+    <SolidColorBrush x:Key="Token.text.primary" Color="#E6EDF3" />
+    <SolidColorBrush x:Key="Token.text.muted" Color="#929CA6" />
+    <SolidColorBrush x:Key="Token.accent.live" Color="#00E5A0" />
+    <SolidColorBrush x:Key="Token.accent.nodata" Color="#E3B341" />
+    <SolidColorBrush x:Key="Token.accent.red" Color="#FF6B63" />
+    <SolidColorBrush x:Key="Token.accent.pulse" Color="#58A6FF" />
+  </Window.Resources>
+
+  <Window.Styles>
+    <StyleInclude Source="avares://CyberMissionControl/Design/Colors.axaml" />
+    <StyleInclude Source="avares://CyberMissionControl/Design/Typography.axaml" />
+    <StyleInclude Source="avares://CyberMissionControl/Design/Controls.axaml" />
+    <StyleInclude Source="avares://CyberMissionControl/Design/Motion.axaml" />
+  </Window.Styles>
+
+  <Grid RowDefinitions="Auto,*,Auto">
+
+    <!-- ===== header: identity, ABI/daemon truth, Lamport clock, measured FPS ===== -->
+    <Border Grid.Row="0" Classes="header">
+      <!-- Status chips wrap inside the star column: at 1920x1080 the strip is wider
+           than the window, and an Auto column used to push the header buttons off-screen. -->
+      <Grid ColumnDefinitions="*,Auto">
+        <WrapPanel Grid.Column="0" Orientation="Horizontal" ItemSpacing="12" LineSpacing="4" VerticalAlignment="Center">
+          <TextBlock Classes="brand" Text="CYBERNETIC HARNESS" VerticalAlignment="Center" />
+          <Border Classes="chip">
+            <TextBlock Classes="mono accent" Text="{Binding AbiBanner}" />
+          </Border>
+          <Border Classes="chip">
+            <TextBlock Classes="mono success" Text="{Binding DaemonMode}" />
+          </Border>
+          <Border Classes="chip">
+            <TextBlock Classes="mono" Text="{Binding VramInvariantBanner}" />
+          </Border>
+          <Border Classes="chip">
+            <TextBlock Classes="mono" Text="{Binding RenderFpsText}" />
+          </Border>
+          <Border Classes="chip">
+            <TextBlock Classes="mono" Text="{Binding PerfBudgetText}" />
+          </Border>
+          <Border Classes="chip">
+            <TextBlock Classes="mono" Text="{Binding DesignTokenStatus}" />
+          </Border>
+        </WrapPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+          <TextBlock Classes="mono saffron" Text="{Binding LamportText}" VerticalAlignment="Center" />
+          <TextBlock Classes="mono" Text="{Binding WipText}" VerticalAlignment="Center" />
+          <TextBlock Classes="mono" Text="{Binding PlasmaText}" VerticalAlignment="Center" />
+          <Button Classes="ghost" Content="RAILS" Command="{Binding ToggleLeftRailCommand}" AutomationProperties.AutomationId="cyber.shell.header.toggle-rails" />
+          <Button Classes="ghost" Content="INSPECTOR" Command="{Binding ToggleRightRailCommand}" AutomationProperties.AutomationId="cyber.shell.header.toggle-inspector" />
+          <Button Classes="ghost" Content="{Binding FocusModeLabel}" Command="{Binding ToggleFocusModeCommand}" AutomationProperties.AutomationId="cyber.shell.header.toggle-focus" />
+          <Button Classes="ghost" Content="⌘K" Command="{Binding TogglePaletteCommand}" AutomationProperties.AutomationId="cyber.shell.header.open-palette" />
+          <Button Classes="ghost" Content="WORKSPACE" Command="{Binding OpenWorkspaceCommand}" AutomationProperties.AutomationId="cyber.shell.header.open-workspace" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- ===== cockpit: collapsible metric rail | cosmic canvas | collapsible inspector ===== -->
+    <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto">
+
+      <!-- ===== LEFT RAIL (220-260 px, collapsible, scrollable metrics) =====
+           All sections live in one vertical ScrollViewer: with 16 panel buttons
+           plus sessions/discovery/context/ingest/receipts, an unscrolled
+           three-row Auto,*,Auto grid overflows at 1920x1080 and its middle row
+           paints over the footer row (Plan 45 VQA-01). -->
+      <Border Grid.Column="0" Classes="rail" Width="244" IsVisible="{Binding ShowLeftRail}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled"
+                      AutomationProperties.AutomationId="cyber.shell.rail.scroll"
+                      AutomationProperties.Name="Cockpit left rail">
+          <Grid RowDefinitions="Auto,Auto,Auto">
+            <StackPanel Grid.Row="0" Spacing="10">
+            <TextBlock Classes="section" Text="PROJECT" />
+            <Border Classes="card">
+              <StackPanel Spacing="4">
+                <TextBox Text="{Binding Onboarding.ProjectRepoPath}" PlaceholderText="repository path" FontSize="11" AutomationProperties.Name="Project repository path" AutomationProperties.AutomationId="cyber.shell.rail.project-repo-path" />
+                <TextBlock Classes="label" Text="cyber-harness · C++23 / Avalonia" />
+              </StackPanel>
+            </Border>
+
+            <TextBlock Classes="section" Text="PANELS" Margin="0,4,0,0" />
+            <StackPanel Spacing="2">
+              <Button Classes="nav" Content="◈  Telemetry ring" Command="{Binding OpenPanelCommand}" CommandParameter="0" AutomationProperties.AutomationId="cyber.shell.rail.panel.0" />
+              <Button Classes="nav" Content="◈  Fleet &amp; LEVI" Command="{Binding OpenPanelCommand}" CommandParameter="1" AutomationProperties.AutomationId="cyber.shell.rail.panel.1" />
+              <Button Classes="nav" Content="◈  7-phase DAG" Command="{Binding OpenPanelCommand}" CommandParameter="2" AutomationProperties.AutomationId="cyber.shell.rail.panel.2" />
+              <Button Classes="nav" Content="◈  Eye &amp; TOST" Command="{Binding OpenPanelCommand}" CommandParameter="3" AutomationProperties.AutomationId="cyber.shell.rail.panel.3" />
+              <Button Classes="nav" Content="◈  Queue &amp; replay" Command="{Binding OpenPanelCommand}" CommandParameter="4" AutomationProperties.AutomationId="cyber.shell.rail.panel.4" />
+              <Button Classes="nav" Content="◈  Side-chat" Command="{Binding OpenPanelCommand}" CommandParameter="5" AutomationProperties.AutomationId="cyber.shell.rail.panel.5" />
+              <Button Classes="nav" Content="◈  Mission SSOT" Command="{Binding OpenPanelCommand}" CommandParameter="6" AutomationProperties.AutomationId="cyber.shell.rail.panel.6" />
+              <Button Classes="nav" Content="◈  Knowledge graph (Dyson)" Command="{Binding OpenPanelCommand}" CommandParameter="7" AutomationProperties.AutomationId="cyber.shell.rail.panel.7" />
+              <Button Classes="nav" Content="◈  Discovery / cognitive" Command="{Binding OpenPanelCommand}" CommandParameter="8" AutomationProperties.AutomationId="cyber.shell.rail.panel.8" />
+              <Button Classes="nav" Content="◈  Fortress &amp; Mull" Command="{Binding OpenPanelCommand}" CommandParameter="9" AutomationProperties.AutomationId="cyber.shell.rail.panel.9" />
+              <Button Classes="nav" Content="◈  Onboarding &amp; spinout" Command="{Binding OpenPanelCommand}" CommandParameter="10" AutomationProperties.AutomationId="cyber.shell.rail.panel.10" />
+              <Button Classes="nav" Content="◈  MAG explorer" Command="{Binding OpenPanelCommand}" CommandParameter="11" AutomationProperties.AutomationId="cyber.shell.rail.panel.11" />
+              <Button Classes="nav" Content="◈  Receipts" Command="{Binding OpenPanelCommand}" CommandParameter="12" AutomationProperties.AutomationId="cyber.shell.rail.panel.12" />
+              <Button Classes="nav" Content="◈  Chat controller" Command="{Binding OpenPanelCommand}" CommandParameter="13" AutomationProperties.AutomationId="cyber.shell.rail.panel.13" />
+              <Button Classes="nav" Content="◈  KG bridge" Command="{Binding OpenPanelCommand}" CommandParameter="14" AutomationProperties.AutomationId="cyber.shell.rail.panel.14" />
+              <Button Classes="nav" Content="◈  Snapshot panels" Command="{Binding OpenPanelCommand}" CommandParameter="15" AutomationProperties.AutomationId="cyber.shell.rail.panel.15" />
+            </StackPanel>
+          </StackPanel>
+
+          <StackPanel Grid.Row="1" Margin="0,12,0,0" Spacing="8">
+            <TextBlock Classes="section" Text="SESSIONS / FLIGHT LOG" />
+            <ListBox ItemsSource="{Binding SideChat.FlightLog}" MaxHeight="190" AutomationProperties.AutomationId="cyber.shell.rail.flight-log">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:FlightLogEntry">
+                  <StackPanel Spacing="1">
+                    <TextBlock Classes="mono accent" Text="{Binding Category}" FontSize="10" />
+                    <TextBlock Text="{Binding Message}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+
+            <TextBlock Classes="section" Text="DISCOVERY" Margin="0,6,0,0" />
+            <TextBlock Classes="muted" Text="{Binding MagExplorer.Summary}" TextWrapping="Wrap" MaxHeight="70" AutomationProperties.AutomationId="cyber.shell.rail.discovery" />
+            <TextBlock Classes="nodata" Text="{Binding MagExplorer.SourceChip}" AutomationProperties.AutomationId="cyber.shell.rail.discovery-source" />
+          </StackPanel>
+
+          <StackPanel Grid.Row="2" Spacing="4" Margin="0,10,0,0">
+            <Button Classes="nav" Command="{Binding OpenPanelCommand}" CommandParameter="14" AutomationProperties.AutomationId="cyber.shell.rail.context">
+              <StackPanel Spacing="2">
+                <TextBlock Classes="section" Text="CONTEXT" />
+                <TextBlock Classes="mono" Text="{Binding DysonKg.KgBridge.Summary}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Button>
+            <Button Classes="nav" Command="{Binding OpenPanelCommand}" CommandParameter="14" AutomationProperties.AutomationId="cyber.shell.rail.ingest">
+              <StackPanel Spacing="2">
+                <TextBlock Classes="section" Text="INGEST" />
+                <TextBlock Classes="mono" Text="{Binding DysonKg.KgBridge.IngestSummary}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Button>
+            <Button Classes="nav" Command="{Binding OpenPanelCommand}" CommandParameter="12" AutomationProperties.AutomationId="cyber.shell.rail.receipts">
+              <StackPanel Spacing="2">
+                <TextBlock Classes="section" Text="RECEIPTS" />
+                <TextBlock Classes="mono" Text="{Binding ReceiptReplay.Summary}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+          </Grid>
+        </ScrollViewer>
+      </Border>
+
+      <!-- ===== CENTER: persistent Dyson canvas + lane diamonds + inbox + glass box + transcript + prompt bar ===== -->
+      <Grid Grid.Column="1" RowDefinitions="*,Auto" Margin="12,10">
+        <Grid Grid.Row="0">
+
+          <!-- Persistent centre canvas: the Dyson universe never unmounts when a panel changes. -->
+          <Border Background="{DynamicResource Token.bg.canvas}"
+                  BorderBrush="{DynamicResource Token.border.subtle}"
+                  BorderThickness="1"
+                  CornerRadius="8">
+            <rendering:DysonUniverseView x:Name="DysonView" />
+          </Border>
+
+          <!-- Active lane diamond nodes (position is layout; activity is ring-observed). -->
+          <ItemsControl ItemsSource="{Binding ActiveLanes}" IsHitTestVisible="False" Margin="16">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <Canvas />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.Styles>
+              <Style Selector="ContentPresenter" x:DataType="vm:LaneNodeItem">
+                <Setter Property="Canvas.Left" Value="{Binding X}" />
+                <Setter Property="Canvas.Top" Value="{Binding Y}" />
+              </Style>
+            </ItemsControl.Styles>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:LaneNodeItem">
+                <Grid Width="18" Height="18" ToolTip.Tip="{Binding StatusText}">
+                  <Border Width="11" Height="11"
+                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                          RenderTransform="rotate(45deg)"
+                          Background="{DynamicResource Token.accent.pulse}"
+                          IsVisible="{Binding IsActive}" />
+                  <Border Width="11" Height="11"
+                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                          RenderTransform="rotate(45deg)"
+                          BorderBrush="{DynamicResource Token.accent.nodata}"
+                          BorderThickness="1"
+                          IsVisible="{Binding !IsActive}" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <!-- Operator inbox: 2 Hz question pulse while a question is pending. -->
+          <Border Width="264" MaxHeight="236"
+                  HorizontalAlignment="Left" VerticalAlignment="Top"
+                  Margin="12" Padding="10"
+                  Background="#CC111722"
+                  BorderBrush="{DynamicResource Token.border.subtle}"
+                  BorderThickness="1" CornerRadius="8">
+            <StackPanel Spacing="4">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Grid.Column="0" Classes="section" Text="OPERATOR INBOX" />
+                <TextBlock Grid.Column="1" FontSize="16" Foreground="{DynamicResource Token.accent.pulse}" Text="{Binding OperatorInbox.PulseGlyph}" />
+              </Grid>
+              <TextBlock Classes="mono" FontSize="11" Text="{Binding OperatorInbox.CountText}" TextWrapping="Wrap" />
+              <ItemsControl ItemsSource="{Binding OperatorInbox.Questions}" MaxHeight="118">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:OperatorInboxQuestion">
+                    <Border Background="#0D1524" CornerRadius="4" Padding="6" Margin="0,0,0,3">
+                      <StackPanel Spacing="1">
+                        <TextBlock Text="{Binding Text}" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource Token.text.primary}" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <TextBlock Classes="mono nodata" FontSize="10" Text="{Binding PriorityText}" />
+                          <TextBlock Classes="mono" FontSize="10" Text="{Binding AskedText}" />
+                          <TextBlock Classes="mono" FontSize="10" Text="{Binding Project}" />
+                        </StackPanel>
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Grid.Column="0" Classes="label" FontSize="9" Text="{Binding OperatorInbox.WalStampText}" TextWrapping="Wrap" />
+                <Button Grid.Column="1" Classes="ghost" Content="REFRESH" Command="{Binding OperatorInbox.RefreshCommand}" FontSize="10" Padding="6,2" AutomationProperties.AutomationId="cyber.shell.inbox.refresh" />
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <!-- Glass-box inspector: every claim shows its evidence state. -->
+          <Border Width="304"
+                  HorizontalAlignment="Right" VerticalAlignment="Top"
+                  Margin="12" Padding="10"
+                  Background="#CC111722"
+                  BorderBrush="{DynamicResource Token.border.subtle}"
+                  BorderThickness="1" CornerRadius="8">
+            <StackPanel Spacing="4">
+              <TextBlock Classes="section" Text="GLASS BOX INSPECTOR" />
+              <TextBlock Classes="mono saffron" FontSize="12" Text="{Binding DysonKg.SelectedSymbolName}" TextWrapping="Wrap" />
+              <Border Background="#33000000" CornerRadius="4" Padding="6">
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="mono" FontSize="10" Text="{Binding ReceiptReplay.HmacStatusText}" TextWrapping="Wrap" />
+                  <TextBlock Classes="mono" FontSize="10" Text="{Binding ReceiptReplay.SelectedReceipt}" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+              <Border IsVisible="{Binding !ReceiptReplay.IsLive}"
+                      Background="#33E3B341" CornerRadius="4" Padding="6">
+                <TextBlock Classes="mono" FontSize="10" Foreground="{DynamicResource Token.accent.nodata}"
+                           Text="UNGROUNDED_FOR_CLAIM: no live receipt chain" TextWrapping="Wrap" />
+              </Border>
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <TextBlock Classes="mono" FontSize="10" Text="{Binding DysonKg.ImpactedNodeCount, StringFormat='impacted {0}'}" />
+                <TextBlock Classes="mono" FontSize="10" Text="{Binding DysonKg.BlastLatencyText}" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- Slide-up translucent transcript overlay (bottom anchored). -->
+          <Border VerticalAlignment="Bottom" Margin="12" MaxHeight="238"
+                  Background="#D90D1623"
+                  BorderBrush="{DynamicResource Token.border.subtle}"
+                  BorderThickness="1" CornerRadius="8"
+                  IsVisible="{Binding IsTranscriptOpen}"
+                  Opacity="0.96">
+            <Border.Transitions>
+              <Transitions>
+                <DoubleTransition Property="Opacity" Duration="0:0:0.18" />
+              </Transitions>
+            </Border.Transitions>
+            <Grid RowDefinitions="Auto,*">
+              <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="10,6">
+                <TextBlock Grid.Column="0" Classes="section" Text="TRANSCRIPT OVERLAY · slide-up" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                  <TextBlock Classes="mono" FontSize="10" Text="{Binding Chat.StreamingStatus}" VerticalAlignment="Center" />
+                  <Button Classes="ghost" Content="HIDE" Command="{Binding ToggleTranscriptCommand}" FontSize="10" Padding="6,2" AutomationProperties.AutomationId="cyber.shell.transcript.hide" />
+                </StackPanel>
+              </Grid>
+              <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="10,0,10,8">
+                <ItemsControl ItemsSource="{Binding Chat.Messages}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ChatMessage">
+                      <StackPanel Spacing="1" Margin="0,0,0,4">
+                        <TextBlock Classes="label" Text="{Binding Header}" />
+                        <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontSize="11" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </Grid>
+          </Border>
+        </Grid>
+
+        <!-- Bottom prompt bar: local omnibox grammar preview + Cmd+K palette + focus + camera D-pad. -->
+        <Border Grid.Row="1" Margin="0,8,0,0" Padding="10,8"
+                Background="{DynamicResource Token.bg.rail}"
+                BorderBrush="{DynamicResource Token.border.subtle}"
+                BorderThickness="1" CornerRadius="8">
+          <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto">
+            <TextBox Grid.Row="0" Grid.Column="0" AutomationProperties.Name="Omnibox command input" AutomationProperties.AutomationId="cyber.shell.omnibox"
+                     Text="{Binding OmniboxText}"
+                     KeyDown="OnOmniboxKeyDown"
+                     PlaceholderText="Omnibox: /intent   @symbol   receipt:&lt;sha&gt;   path: A -&gt; B"
+                     FontFamily="Monospace" FontSize="12" />
+            <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="8,0,0,0">
+              <Button Classes="primary" Content="TRANSMIT" Command="{Binding OmniboxSubmitCommand}" AutomationProperties.AutomationId="cyber.shell.prompt.transmit" />
+              <Button Classes="ghost" Content="⌘K" Command="{Binding TogglePaletteCommand}" AutomationProperties.AutomationId="cyber.shell.prompt.open-palette" />
+              <Button Classes="ghost" Content="{Binding FocusModeLabel}" Command="{Binding ToggleFocusModeCommand}" AutomationProperties.AutomationId="cyber.shell.prompt.toggle-focus" />
+              <Button Classes="ghost" Content="◀" Command="{Binding CameraLeftCommand}" AutomationProperties.AutomationId="cyber.shell.prompt.camera-left" />
+              <Button Classes="ghost" Content="▶" Command="{Binding CameraRightCommand}" AutomationProperties.AutomationId="cyber.shell.prompt.camera-right" />
+              <Button Classes="ghost" Content="▲" Command="{Binding CameraUpCommand}" AutomationProperties.AutomationId="cyber.shell.prompt.camera-up" />
+              <Button Classes="ghost" Content="▼" Command="{Binding CameraDownCommand}" AutomationProperties.AutomationId="cyber.shell.prompt.camera-down" />
+              <Button Classes="ghost" Content="TRANSCRIPT" Command="{Binding ToggleTranscriptCommand}" AutomationProperties.AutomationId="cyber.shell.prompt.toggle-transcript" />
+            </StackPanel>
+            <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Margin="2,6,0,0"
+                       Classes="mono" FontSize="11"
+                       Foreground="{DynamicResource Token.text.muted}"
+                       Text="{Binding OmniboxPreview}" TextWrapping="Wrap" />
+          </Grid>
+        </Border>
+      </Grid>
+
+      <!-- ===== RIGHT INSPECTOR (220-260 px, collapsible, non-scrolling metrics) ===== -->
+      <Border Grid.Column="2" Classes="inspector" Width="260" IsVisible="{Binding ShowRightRail}">
+        <StackPanel Spacing="10">
+
+          <Border Classes="card">
+            <StackPanel Spacing="4">
+              <TextBlock Classes="section" Text="ROTOR 12-D" />
+              <controls:Rotor12DView Height="150" Covariance12x12="{Binding RotorCovariance}" />
+              <TextBlock Classes="mono" FontSize="10" Text="{Binding RotorParticipationText}" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+
+          <Border Classes="card">
+            <StackPanel Spacing="4">
+              <Button x:Name="MoreButton" Classes="nav" Content="{Binding MoreActionsLabel}" Command="{Binding ToggleMoreCommand}" AutomationProperties.AutomationId="cyber.shell.inspector.more" />
+              <Popup IsOpen="{Binding IsMoreOpen}" PlacementTarget="{Binding #MoreButton}">
+                <Border Background="{DynamicResource Token.bg.card}"
+                        BorderBrush="{DynamicResource Token.border.subtle}"
+                        BorderThickness="1" CornerRadius="6" Padding="8" Width="240">
+                  <StackPanel Spacing="6">
+                    <TextBlock Classes="section" Text="MORE ACTIONS" />
+                    <ListBox ItemsSource="{Binding MoreActions}" SelectedItem="{Binding SelectedPaletteCommand}" MaxHeight="180" AutomationProperties.AutomationId="cyber.shell.inspector.more-actions">
+                      <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PaletteCommand">
+                          <StackPanel Spacing="1">
+                            <TextBlock Classes="mono" FontSize="11" Text="{Binding Command}" />
+                            <TextBlock FontSize="10" Text="{Binding Description}" TextWrapping="Wrap" />
+                          </StackPanel>
+                        </DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+                    <Button Classes="primary" Content="RUN" Command="{Binding RunPaletteCommand}" AutomationProperties.AutomationId="cyber.shell.inspector.run" />
+                  </StackPanel>
+                </Border>
+              </Popup>
+            </StackPanel>
+          </Border>
+
+          <Border Classes="card">
+            <StackPanel Spacing="4">
+              <TextBlock Classes="section" Text="LIVE TELEMETRY" />
+              <TextBlock Classes="mono success" Text="{Binding LiveTelemetry.DaemonStatus}" TextWrapping="Wrap" />
+              <TextBlock Classes="mono" Text="{Binding LiveTelemetry.RingCounters}" TextWrapping="Wrap" />
+              <TextBlock Classes="mono" Text="{Binding LiveTelemetry.TotalsSummary}" TextWrapping="Wrap" />
+              <TextBlock Classes="muted" Text="{Binding LiveTelemetry.LatestFrameSummary}" TextWrapping="Wrap" MaxHeight="54" />
+            </StackPanel>
+          </Border>
+
+          <Border Classes="card">
+            <StackPanel Spacing="4">
+              <TextBlock Classes="section" Text="SELECTED NODE / RECEIPT" />
+              <TextBlock Classes="mono saffron" Text="{Binding DysonKg.SelectedSymbolName}" TextWrapping="Wrap" />
+              <TextBlock Classes="mono" FontSize="10" Text="{Binding ReceiptReplay.HmacStatusText}" TextWrapping="Wrap" />
+              <TextBlock Classes="muted" Text="{Binding SideChat.SelectedReceiptDetail}" TextWrapping="Wrap" MaxHeight="60" />
+            </StackPanel>
+          </Border>
+
+          <Border Classes="card">
+            <StackPanel Spacing="4">
+              <TextBlock Classes="section" Text="RECEIPTS (chain replay, U22 status)" />
+              <TextBlock Classes="mono" FontSize="10" Text="{Binding ReceiptReplay.SourceChip}" TextWrapping="Wrap" />
+              <TextBlock Classes="mono" FontSize="10" Text="{Binding ReceiptReplay.Summary}" TextWrapping="Wrap" />
+              <ListBox ItemsSource="{Binding DysonKg.KgBridge.Receipts}" MaxHeight="110" FontFamily="Monospace" FontSize="10" AutomationProperties.AutomationId="cyber.shell.inspector.receipts" />
+            </StackPanel>
+          </Border>
+
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- ===== footer: Lamport time-scrubber ===== -->
+    <Border Grid.Row="2" Classes="footer">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" VerticalAlignment="Center">
+        <TextBlock Grid.Column="0" Classes="section" Text="LAMPORT TIME-SCRUBBER" Margin="0,0,12,0" VerticalAlignment="Center" />
+        <Button Grid.Column="1" Classes="ghost" Content="-1" Command="{Binding DysonKg.StepLamportBackCommand}" Margin="0,0,10,0" Padding="8,2" AutomationProperties.AutomationId="cyber.shell.footer.lamport-back" />
+        <Slider Grid.Column="2"
+                AutomationProperties.Name="Lamport time-scrubber"
+                AutomationProperties.AutomationId="cyber.shell.footer.lamport-scrubber"
+                Minimum="{Binding DysonKg.LamportMinSeq}"
+                Maximum="{Binding DysonKg.LamportMaxSeq}"
+                Value="{Binding DysonKg.LamportScrubSeq}"
+                VerticalAlignment="Center" />
+        <Button Grid.Column="3" Classes="ghost" Content="+1" Command="{Binding DysonKg.StepLamportForwardCommand}" Margin="10,0,14,0" Padding="8,2" AutomationProperties.AutomationId="cyber.shell.footer.lamport-forward" />
+        <TextBlock Grid.Column="4" Classes="mono" Text="{Binding DysonKg.ScrubEventSummary}" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+
+    <!-- ===== Cmd+K command palette (local grammar only; never executes harness state) ===== -->
+    <Border Grid.RowSpan="3" ZIndex="200" IsVisible="{Binding IsPaletteOpen}" Background="#B3060A10">
+      <Border Width="680" MaxHeight="560" VerticalAlignment="Center" HorizontalAlignment="Center"
+              Background="{DynamicResource Token.bg.card}"
+              BorderBrush="{DynamicResource Token.border.subtle}"
+              BorderThickness="1" CornerRadius="10" Padding="14">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+            <TextBlock Grid.Column="0" Classes="h2" Text="COMMAND PALETTE · ⌘K" />
+            <Button Grid.Column="1" Classes="ghost" Content="CLOSE ✕" Command="{Binding TogglePaletteCommand}" AutomationProperties.AutomationId="cyber.shell.palette.close" />
+          </Grid>
+          <ListBox Grid.Row="1" Margin="0,10" ItemsSource="{Binding PaletteCommands}" SelectedItem="{Binding SelectedPaletteCommand}" Background="#0D1524" AutomationProperties.AutomationId="cyber.shell.palette.commands">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:PaletteCommand">
+                <Grid ColumnDefinitions="190,*" Margin="4">
+                  <TextBlock Grid.Column="0" Classes="mono accent" Text="{Binding Command}" />
+                  <StackPanel Grid.Column="1" Spacing="1">
+                    <TextBlock Text="{Binding Label}" FontWeight="Bold" />
+                    <TextBlock Classes="muted" FontSize="11" Text="{Binding Description}" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto">
+            <TextBlock Grid.Column="0" Classes="mono" FontSize="11" Text="{Binding OmniboxPreview}" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <Button Grid.Column="1" Classes="primary" Content="RUN" Command="{Binding RunPaletteCommand}" Margin="8,0" AutomationProperties.AutomationId="cyber.shell.palette.run" />
+            <Button Grid.Column="2" Classes="ghost" Content="ESC" Command="{Binding TogglePaletteCommand}" AutomationProperties.AutomationId="cyber.shell.palette.dismiss" />
+          </Grid>
+        </Grid>
+      </Border>
+    </Border>
+
+    <!-- ===== fullscreen workspace overlay: every mission panel stays reachable ===== -->
+    <Border Grid.RowSpan="3" ZIndex="100" IsVisible="{Binding IsWorkspaceOpen}" Background="#D9060A10">
+      <Border Classes="panel" Margin="32" Background="{DynamicResource Theme.Brush.BgBase}">
+        <Grid RowDefinitions="Auto,*">
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Classes="h2" Text="WORKSPACE" />
+              <TextBlock Classes="muted" Text="all mission panels · full surface" VerticalAlignment="Center" />
+            </StackPanel>
+            <Button Grid.Column="1" Classes="ghost" Content="CLOSE ✕" Command="{Binding CloseWorkspaceCommand}" AutomationProperties.AutomationId="cyber.shell.workspace.close" />
+          </Grid>
+          <Grid Grid.Row="1">
+    <TabControl x:Name="WorkspaceTabs" SelectedIndex="{Binding SelectedTabIndex}" Padding="10" Background="#0B101A" AutomationProperties.AutomationId="cyber.shell.workspace.tabs">
+
+      <!-- PANEL 0: Live telemetry read from the SPSC ring (honest NODATA when absent) -->
+      <TabItem Header="0. Live Telemetry">
+        <Grid ColumnDefinitions="2*,*" ColumnSpacing="14" Margin="12">
+          <Border Grid.Column="0" Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+            <StackPanel Spacing="10">
+              <StackPanel Orientation="Horizontal" Spacing="18">
+                <TextBlock Text="LIVE TELEMETRY (SPSC RING)" Foreground="#58D6FF" FontWeight="Bold" FontSize="14" />
+                <TextBlock Text="{Binding LiveTelemetry.DaemonStatus}" Foreground="#FFD166" FontSize="13" VerticalAlignment="Center" />
+              </StackPanel>
+              <TextBlock Text="{Binding LiveTelemetry.SourceLine}" Foreground="#9BB0C9" FontSize="12" />
+              <TextBlock Text="{Binding LiveTelemetry.RingCounters}" Foreground="#85C1E9" FontFamily="Monospace" FontSize="12" />
+              <TextBlock Text="{Binding LiveTelemetry.TotalsSummary}" Foreground="#7CE38B" FontFamily="Monospace" FontSize="12" />
+              <TextBlock Text="{Binding LiveTelemetry.LatestFrameSummary}" Foreground="#E6F1FF" FontFamily="Monospace" FontSize="12" TextWrapping="Wrap" />
+              <TextBlock Text="RECENT FRAMES (newest first, capped at 200)" Foreground="#58D6FF" FontWeight="Bold" FontSize="12" Margin="0,6,0,0" />
+              <ListBox ItemsSource="{Binding LiveTelemetry.RecentFramesDisplay}" Background="#0D1524" Height="430">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:TelemetryFrameRow">
+                    <Grid ColumnDefinitions="70,65,115,*,75" Margin="3">
+                      <TextBlock Grid.Column="0" Text="{Binding LamportSeq, StringFormat='L={0}'}" Foreground="#FFD166" FontFamily="Monospace" FontSize="11" />
+                      <TextBlock Grid.Column="1" Text="{Binding Timestamp}" Foreground="#9BB0C9" FontFamily="Monospace" FontSize="11" />
+                      <TextBlock Grid.Column="2" Text="{Binding EventKind}" Foreground="#58D6FF" FontFamily="Monospace" FontSize="11" />
+                      <TextBlock Grid.Column="3" Text="{Binding Flags}" Foreground="#E6F1FF" FontFamily="Monospace" FontSize="11" />
+                      <TextBlock Grid.Column="4" Text="{Binding Metric, StringFormat='{}{0:F3}'}" Foreground="#7CE38B" FontFamily="Monospace" FontSize="11" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </StackPanel>
+          </Border>
+
+          <Border Grid.Column="1" Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+            <ScrollViewer>
+              <StackPanel Spacing="10">
+                <TextBlock Text="7-PHASE ACTIVITY (event-kind derived)" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" />
+                <ItemsControl ItemsSource="{Binding LiveTelemetry.Phases}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:PhaseActivityRow">
+                      <Grid ColumnDefinitions="34,*,110,120" Margin="0,3">
+                        <TextBlock Grid.Column="0" Text="{Binding PhaseId}" Foreground="#FFD166" FontWeight="Bold" FontSize="12" />
+                        <TextBlock Grid.Column="1" Text="{Binding Name}" Foreground="#E6F1FF" FontSize="12" />
+                        <TextBlock Grid.Column="2" Text="{Binding Status}" Foreground="#7CE38B" FontSize="12" />
+                        <TextBlock Grid.Column="3" Text="{Binding Mapping}" Foreground="#9BB0C9" FontSize="11" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Text="NODATA / LIMITATIONS" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" Margin="0,8,0,0" />
+                <ItemsControl ItemsSource="{Binding LiveTelemetry.NoDataReasons}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <TextBlock Text="{Binding}" Foreground="#F78C6B" FontSize="11" TextWrapping="Wrap" Margin="0,2" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </ScrollViewer>
+          </Border>
+        </Grid>
+      </TabItem>
+
+      <!-- PANEL 1: Fleet, LM Studio (127.0.0.1:1234), VRAM/Thermal & LEVI 90/10 Cockpit -->
+      <TabItem Header="1. Fleet &amp; LEVI">
+        <ScrollViewer>
+          <StackPanel Margin="12" Spacing="14">
+            <TextBlock Text="{Binding Fleet.SourceChip}" Foreground="#F78C6B" FontFamily="Monospace" FontSize="12" TextWrapping="Wrap" />
+            <Border Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="14">
+              <Grid ColumnDefinitions="*,*,*,*" RowDefinitions="Auto,Auto">
+                <StackPanel Grid.Column="0" Spacing="4">
+                  <TextBlock Text="LM STUDIO FLEET" Foreground="#58D6FF" FontWeight="Bold" FontSize="12" />
+                  <TextBlock Text="{Binding Fleet.LmStudioEndpoint}" FontSize="16" FontWeight="Bold" />
+                  <TextBlock Text="{Binding Fleet.LmStudioStatus}" Foreground="#7CE38B" FontSize="12" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="4">
+                  <TextBlock Text="GPU VRAM / THERMAL" Foreground="#58D6FF" FontWeight="Bold" FontSize="12" />
+                  <TextBlock Text="{Binding Fleet.GpuName}" FontSize="14" FontWeight="Bold" />
+                  <TextBlock Text="{Binding Fleet.LlmVramText}" Foreground="#FFD166" FontSize="12" />
+                  <TextBlock Text="{Binding Fleet.GpuTempText}" Foreground="#F78C6B" FontSize="12" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Spacing="4">
+                  <TextBlock Text="KV-CACHE &amp; QUIET HOURS" Foreground="#58D6FF" FontWeight="Bold" FontSize="12" />
+                  <TextBlock Text="{Binding Fleet.KvHeadroomText}" FontSize="14" FontWeight="Bold" />
+                  <TextBlock Text="{Binding Fleet.KvTokensText}" Foreground="#9BB0C9" FontSize="12" />
+                  <TextBlock Text="{Binding Fleet.QuietHoursCountdown}" Foreground="#85C1E9" FontSize="12" />
+                </StackPanel>
+                <StackPanel Grid.Column="3" Spacing="4">
+                  <TextBlock Text="LEVI 90/10 SPLIT" Foreground="#58D6FF" FontWeight="Bold" FontSize="12" />
+                  <TextBlock Text="{Binding Fleet.LeviTargetSummary}" Foreground="#7CE38B" FontSize="13" FontWeight="Bold" />
+                  <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,6,0,0">
+                    <Button Content="Load Slot" Command="{Binding Fleet.LoadModelCommand}" />
+                    <Button Content="Unload" Command="{Binding Fleet.UnloadModelCommand}" />
+                    <Button Content="Quiet Hours" Command="{Binding Fleet.ToggleQuietHoursCommand}" />
+                    <Button Content="Rebalance LEVI" Command="{Binding Fleet.RebalanceLeviCommand}" />
+                  </StackPanel>
+                </StackPanel>
+              </Grid>
+            </Border>
+
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+              <Border Grid.Column="0" Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="LIVE LM STUDIO MODEL SLOTS" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" />
+                  <ListBox ItemsSource="{Binding Fleet.LoadedModels}" SelectedItem="{Binding Fleet.SelectedModelSlot}" Background="#0D1524">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:FleetModelSlot">
+                        <Grid ColumnDefinitions="60,*,80,80,75" Margin="4">
+                          <TextBlock Grid.Column="0" Text="{Binding SlotId}" FontWeight="Bold" Foreground="#FFD166" />
+                          <TextBlock Grid.Column="1" Text="{Binding ModelId}" Foreground="#E6F1FF" />
+                          <TextBlock Grid.Column="2" Text="{Binding State}" Foreground="#7CE38B" />
+                          <TextBlock Grid.Column="3" Text="{Binding VramMiB, StringFormat='{}{0} MiB'}" Foreground="#85C1E9" />
+                          <TextBlock Grid.Column="4" Text="{Binding TokPerSec, StringFormat='{}{0:F1} t/s'}" Foreground="#58D6FF" />
+                        </Grid>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                  <TextBlock Text="{Binding Fleet.LastFleetReceipt}" Foreground="#9BB0C9" FontSize="12" />
+                </StackPanel>
+              </Border>
+
+              <Border Grid.Column="1" Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="WILSON LOWER-BOUND MODEL LEADERBOARD" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" />
+                  <ItemsControl ItemsSource="{Binding Fleet.WilsonLeaderboard}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:WilsonModelRank">
+                        <Border Background="#0D1524" CornerRadius="4" Padding="8" Margin="0,0,0,6">
+                          <Grid ColumnDefinitions="*,120,80,80,75">
+                            <TextBlock Grid.Column="0" Text="{Binding ModelName}" FontWeight="Bold" Foreground="#E6F1FF" />
+                            <TextBlock Grid.Column="1" Text="{Binding Role}" Foreground="#9BB0C9" />
+                            <TextBlock Grid.Column="2" Text="{Binding PassRatePct, StringFormat='{}{0:F1}%'}" Foreground="#7CE38B" />
+                            <TextBlock Grid.Column="3" Text="{Binding WilsonLowerBound, StringFormat='LB {0:F3}'}" Foreground="#FFD166" />
+                            <TextBlock Grid.Column="4" Text="{Binding LatencyMs, StringFormat='{}{0:F0} ms'}" Foreground="#58D6FF" />
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+            </Grid>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- PANEL 2: Visual 7-Phase DAG & Custom Workflow Editor (.cyber/phase_dags.toml) -->
+      <TabItem Header="2. 7-Phase DAG">
+        <Grid ColumnDefinitions="2*,*" ColumnSpacing="14" Margin="12">
+          <Border Grid.Column="0" Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+            <StackPanel Spacing="10">
+              <TextBlock Text="{Binding PhaseDag.SourceChip}" Foreground="#F78C6B" FontFamily="Monospace" FontSize="12" TextWrapping="Wrap" />
+              <StackPanel Orientation="Horizontal" Spacing="16">
+                <TextBlock Text="7-PHASE WORKFLOW DAG" Foreground="#58D6FF" FontWeight="Bold" FontSize="14" />
+                <TextBlock Text="{Binding PhaseDag.SyncStatus}" Foreground="#7CE38B" FontSize="12" VerticalAlignment="Center" />
+              </StackPanel>
+              <ListBox ItemsSource="{Binding PhaseDag.Phases}" SelectedItem="{Binding PhaseDag.SelectedPhase}" Background="#0D1524" Height="380">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:PhaseDagNode">
+                    <Grid ColumnDefinitions="45,*,85,115,50,110,190" Margin="4">
+                      <TextBlock Grid.Column="0" Text="{Binding PhaseId}" FontWeight="Bold" Foreground="#FFD166" />
+                      <TextBlock Grid.Column="1" Text="{Binding Name}" Foreground="#E6F1FF" />
+                      <TextBlock Grid.Column="2" Text="{Binding UpstreamDeps, StringFormat='Deps: {0}'}" Foreground="#85C1E9" />
+                      <TextBlock Grid.Column="3" Text="{Binding Status}" Foreground="#7CE38B" />
+                      <TextBlock Grid.Column="4" Text="{Binding Frames, StringFormat='n={0}'}" Foreground="#FFD166" />
+                      <TextBlock Grid.Column="5" Text="{Binding LastEvent}" Foreground="#58D6FF" />
+                      <TextBlock Grid.Column="6" Text="{Binding Source}" Foreground="#9BB0C9" FontSize="11" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <TextBlock Text="SEAL RECEIPTS (from ring, newest first, capped at 200)" Foreground="#58D6FF" FontWeight="Bold" FontSize="12" Margin="0,4,0,0" />
+              <ListBox ItemsSource="{Binding PhaseDag.Receipts}" Background="#0D1524" Height="90" FontFamily="Monospace" FontSize="11" />
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBox Width="220" Text="{Binding PhaseDag.CustomPhaseName}" PlaceholderText="Custom phase name" />
+                <TextBox Width="110" Text="{Binding PhaseDag.CustomPhaseDeps}" PlaceholderText="Upstream deps" />
+                <Button Content="Add Phase" Command="{Binding PhaseDag.AddPhaseCommand}" />
+                <Button Content="Toggle Selected" Command="{Binding PhaseDag.ToggleSelectedPhaseCommand}" />
+                <Button Content="Sync TOML" Command="{Binding PhaseDag.SyncTomlCommand}" />
+                <Button Content="Validate DAG" Command="{Binding PhaseDag.ValidateDagCommand}" />
+              </StackPanel>
+              <TextBlock Text="{Binding PhaseDag.LastDagReceipt}" Foreground="#9BB0C9" FontSize="12" />
+            </StackPanel>
+          </Border>
+
+          <Border Grid.Column="1" Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+            <ScrollViewer>
+              <StackPanel Spacing="8">
+                <TextBlock Text="SYNCED .cyber/phase_dags.toml PREVIEW" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" />
+                <TextBlock Text="{Binding PhaseDag.DagConfigPath}" Foreground="#FFD166" FontSize="12" />
+                <TextBox Text="{Binding PhaseDag.TomlPreview}" IsReadOnly="True" AcceptsReturn="True" Height="170" FontFamily="Monospace" Background="#0A101C" Foreground="#C8E1FF" />
+
+                <TextBlock Text="CAPABILITY / NODATA DASHBOARD" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" Margin="0,8,0,0" />
+                <TextBlock Text="{Binding CapabilityDashboard.SourceChip}" Foreground="#F78C6B" FontFamily="Monospace" FontSize="11" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding CapabilityDashboard.Summary}" Foreground="#7CE38B" FontFamily="Monospace" FontSize="12" />
+                <ListBox ItemsSource="{Binding CapabilityDashboard.Rows}" Background="#0D1524" Height="220">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:CapabilityRow">
+                      <Grid ColumnDefinitions="*,80,60,190" Margin="3">
+                        <TextBlock Grid.Column="0" Text="{Binding Id}" Foreground="#E6F1FF" FontSize="11" />
+                        <TextBlock Grid.Column="1" Text="{Binding StateChip}" Foreground="#7CE38B" FontSize="11" />
+                        <TextBlock Grid.Column="2" Text="{Binding Probe}" Foreground="#FFD166" FontSize="11" />
+                        <TextBlock Grid.Column="3" Text="{Binding Detail}" Foreground="#9BB0C9" FontSize="10" />
+                      </Grid>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Text="FAILURES" Foreground="#58D6FF" FontWeight="Bold" FontSize="12" Margin="0,4,0,0" />
+                <ItemsControl ItemsSource="{Binding CapabilityDashboard.Failures}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <TextBlock Text="{Binding}" Foreground="#F78C6B" FontSize="11" TextWrapping="Wrap" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </ScrollViewer>
+          </Border>
+        </Grid>
+      </TabItem>
+
+      <!-- PANEL 3: Dynamic All-Seeing Eye Matrix & TOST Frontier Bars Editor -->
+      <TabItem Header="3. Eye &amp; TOST">
+        <Grid ColumnDefinitions="2*,*" ColumnSpacing="14" Margin="12">
+          <Border Grid.Column="0" Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+            <StackPanel Spacing="10">
+              <TextBlock Text="{Binding AllSeeingEye.SourceChip}" Foreground="#F78C6B" FontFamily="Monospace" FontSize="12" TextWrapping="Wrap" />
+              <StackPanel Orientation="Horizontal" Spacing="18">
+                <TextBlock Text="ALL-SEEING EYE MATRIX &amp; TOST FRONTIER BARS" Foreground="#58D6FF" FontWeight="Bold" FontSize="14" />
+                <TextBlock Text="{Binding AllSeeingEye.TostAlphaText}" Foreground="#FFD166" />
+                <TextBlock Text="{Binding AllSeeingEye.EquivalenceMarginText}" Foreground="#7CE38B" />
+              </StackPanel>
+              <ListBox ItemsSource="{Binding AllSeeingEye.EyeMatrix}" SelectedItem="{Binding AllSeeingEye.SelectedCell}" Background="#0D1524" Height="320">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:EyeMatrixCell">
+                    <Grid ColumnDefinitions="110,*,85,85,85,80,70" Margin="4">
+                      <TextBlock Grid.Column="0" Text="{Binding Domain}" Foreground="#85C1E9" FontWeight="Bold" />
+                      <TextBlock Grid.Column="1" Text="{Binding MetricName}" Foreground="#E6F1FF" />
+                      <TextBlock Grid.Column="2" Text="{Binding BaselineValue, StringFormat='Base {0}'}" Foreground="#9BB0C9" />
+                      <TextBlock Grid.Column="3" Text="{Binding CurrentValue, StringFormat='Now {0}'}" Foreground="#58D6FF" />
+                      <TextBlock Grid.Column="4" Text="{Binding FrontierBar, StringFormat='Bar {0}'}" Foreground="#FFD166" />
+                      <TextBlock Grid.Column="5" Text="{Binding TostPValue, StringFormat='p={0}'}" Foreground="#7CE38B" />
+                      <TextBlock Grid.Column="6" Text="{Binding Status}" Foreground="#7CE38B" FontWeight="Bold" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock Text="Frontier Bar:" VerticalAlignment="Center" />
+                <TextBox Width="100" Text="{Binding AllSeeingEye.EditFrontierBarValue}" />
+                <CheckBox Content="Stop-Point Active" IsChecked="{Binding AllSeeingEye.EditStopPointEnabled}" VerticalAlignment="Center" />
+                <TextBox Width="260" Text="{Binding AllSeeingEye.EditorReason}" PlaceholderText="Signed mutation rationale" />
+                <Button Content="Sign &amp; Apply Bar" Command="{Binding AllSeeingEye.ApplyFrontierBarCommand}" />
+                <Button Content="Toggle Stop-Point" Command="{Binding AllSeeingEye.ToggleStopPointCommand}" />
+              </StackPanel>
+              <TextBlock Text="{Binding AllSeeingEye.LastReceiptSummary}" Foreground="#7CE38B" FontSize="12" />
+            </StackPanel>
+          </Border>
+
+          <Border Grid.Column="1" Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+            <StackPanel Spacing="8">
+              <TextBlock Text="MUTATION RECEIPTS (signature verification NODATA)" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" />
+              <ItemsControl ItemsSource="{Binding AllSeeingEye.Receipts}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:MutationReceipt">
+                    <Border Background="#0D1524" CornerRadius="4" Padding="8" Margin="0,0,0,6">
+                      <StackPanel Spacing="2">
+                        <TextBlock Text="{Binding ReceiptId}" Foreground="#FFD166" FontWeight="Bold" />
+                        <TextBlock Text="{Binding TargetMetric}" Foreground="#E6F1FF" FontSize="12" />
+                        <TextBlock Text="{Binding NewBar, StringFormat='New Bar: {0}'}" Foreground="#7CE38B" FontSize="12" />
+                        <TextBlock Text="{Binding SignatureHex}" Foreground="#9BB0C9" FontSize="11" FontFamily="Monospace" />
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+        </Grid>
+      </TabItem>
+
+      <!-- PANEL 4: Task Queue, Little's Law WIP Rope Slider, Plasma q Gauge & Lamport Replay -->
+      <TabItem Header="4. Queue &amp; Replay">
+        <StackPanel Margin="12" Spacing="14">
+          <TextBlock Text="{Binding TaskQueue.SourceChip}" Foreground="#F78C6B" FontFamily="Monospace" FontSize="12" TextWrapping="Wrap" />
+          <Border Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="14">
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="20">
+              <StackPanel Grid.Column="0" Spacing="6">
+                <TextBlock Text="LITTLE'S LAW WIP ROPE SLIDER" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" />
+                <Slider Minimum="1" Maximum="32" Value="{Binding TaskQueue.WipLimit}" />
+                <TextBlock Text="{Binding TaskQueue.LittlesLawStatus}" Foreground="#7CE38B" FontSize="13" />
+                <TextBlock Text="{Binding TaskQueue.ThroughputText}" Foreground="#9BB0C9" FontSize="12" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="6">
+                <TextBlock Text="PLASMA q CONFINEMENT GAUGE" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" />
+                <ProgressBar Minimum="0" Maximum="4" Value="{Binding TaskQueue.PlasmaQ}" Height="16" Foreground="#F78C6B" />
+                <TextBlock Text="{Binding TaskQueue.PlasmaState}" Foreground="#FFD166" FontSize="13" />
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <Button Content="Run cyber replay" Command="{Binding TaskQueue.TriggerReplayCommand}" />
+                  <Button Content="Pause / Resume Queue" Command="{Binding TaskQueue.PauseQueueCommand}" />
+                  <Button Content="Drain Completed" Command="{Binding TaskQueue.DrainCompletedCommand}" />
+                </StackPanel>
+              </StackPanel>
+            </Grid>
+          </Border>
+
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+            <Border Grid.Column="0" Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+              <StackPanel Spacing="8">
+                <TextBlock Text="ACTIVE TASK QUEUE" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" />
+                <ItemsControl ItemsSource="{Binding TaskQueue.TaskQueue}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:QueuedTaskItem">
+                      <Border Background="#0D1524" CornerRadius="4" Padding="8" Margin="0,0,0,6">
+                        <Grid ColumnDefinitions="65,*,50,70,80">
+                          <TextBlock Grid.Column="0" Text="{Binding TaskId}" Foreground="#FFD166" FontWeight="Bold" />
+                          <TextBlock Grid.Column="1" Text="{Binding Title}" Foreground="#E6F1FF" />
+                          <TextBlock Grid.Column="2" Text="{Binding Phase}" Foreground="#58D6FF" />
+                          <TextBlock Grid.Column="3" Text="{Binding AssignedSlot}" Foreground="#85C1E9" />
+                          <TextBlock Grid.Column="4" Text="{Binding State}" Foreground="#7CE38B" />
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+
+            <Border Grid.Column="1" Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+              <StackPanel Spacing="8">
+                <TextBlock Text="LAMPORT DETERMINISTIC REPLAY CONSOLE" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" />
+                <TextBlock Text="{Binding TaskQueue.ReplayStatus}" Foreground="#7CE38B" FontSize="12" />
+                <ItemsControl ItemsSource="{Binding TaskQueue.ReplayLog}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <TextBlock Text="{Binding}" FontFamily="Monospace" FontSize="12" Foreground="#C8E1FF" Margin="0,2" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+          </Grid>
+        </StackPanel>
+      </TabItem>
+
+      <!-- PANEL 5: Grounded Operator Side-Chat & Live Flight Log (12 deterministic intents) -->
+      <TabItem Header="5. Side-Chat">
+        <Grid ColumnDefinitions="*,1.4*" ColumnSpacing="14" Margin="12">
+          <Border Grid.Column="0" Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+            <StackPanel Spacing="10">
+              <TextBlock Text="{Binding SideChat.SourceChip}" Foreground="#F78C6B" FontFamily="Monospace" FontSize="12" TextWrapping="Wrap" />
+              <TextBlock Text="12 DETERMINISTIC ZERO-LLM INTENTS (&lt; 5 ms)" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" />
+              <ItemsControl ItemsSource="{Binding SideChat.Intents}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:DeterministicIntentChip">
+                    <Border Background="#0D1524" CornerRadius="4" Padding="6" Margin="0,0,0,4">
+                      <Grid ColumnDefinitions="100,120,*">
+                        <TextBlock Grid.Column="0" Text="{Binding Command}" Foreground="#FFD166" FontFamily="Monospace" FontWeight="Bold" />
+                        <TextBlock Grid.Column="1" Text="{Binding Label}" Foreground="#58D6FF" />
+                        <TextBlock Grid.Column="2" Text="{Binding Description}" Foreground="#9BB0C9" FontSize="12" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBox Width="260" Text="{Binding SideChat.ChatInput}" PlaceholderText="/status, /vram, /levi, /honeypots..." />
+                <Button Content="Run Intent" Command="{Binding SideChat.SendChatCommand}" />
+              </StackPanel>
+              <TextBlock Text="{Binding SideChat.LastReply}" Foreground="#7CE38B" TextWrapping="Wrap" FontSize="13" />
+            </StackPanel>
+          </Border>
+
+          <Border Grid.Column="1" Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+            <StackPanel Spacing="10">
+              <TextBlock Text="LIVE FLIGHT LOG &amp; CLICKABLE RECEIPT INSPECTOR" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" />
+              <ListBox ItemsSource="{Binding SideChat.FlightLog}" SelectedItem="{Binding SideChat.SelectedFlightEntry}" Background="#0D1524" Height="380">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:FlightLogEntry">
+                    <Grid ColumnDefinitions="65,70,115,*,130" Margin="4">
+                      <TextBlock Grid.Column="0" Text="{Binding LamportSeq, StringFormat='L={0}'}" Foreground="#FFD166" />
+                      <TextBlock Grid.Column="1" Text="{Binding Timestamp}" Foreground="#9BB0C9" />
+                      <TextBlock Grid.Column="2" Text="{Binding Category}" Foreground="#58D6FF" FontWeight="Bold" />
+                      <TextBlock Grid.Column="3" Text="{Binding Message}" Foreground="#E6F1FF" />
+                      <TextBlock Grid.Column="4" Text="{Binding ReceiptId}" Foreground="#7CE38B" FontFamily="Monospace" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <Border Background="#0A101C" BorderBrush="#223554" BorderThickness="1" CornerRadius="4" Padding="10">
+                <TextBlock Text="{Binding SideChat.SelectedReceiptDetail}" Foreground="#C8E1FF" FontFamily="Monospace" FontSize="12" TextWrapping="Wrap" />
+              </Border>
+            </StackPanel>
+          </Border>
+        </Grid>
+      </TabItem>
+
+      <!-- PANEL 6: Mission, Objectives & Reward Weights SSOT Editor -->
+      <TabItem Header="6. Mission SSOT">
+        <StackPanel Margin="12" Spacing="14">
+          <TextBlock Text="{Binding MissionSsot.SourceChip}" Foreground="#F78C6B" FontFamily="Monospace" FontSize="12" TextWrapping="Wrap" />
+          <Border Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="14">
+            <StackPanel Spacing="8">
+              <StackPanel Orientation="Horizontal" Spacing="16">
+                <TextBlock Text="MISSION SSOT" Foreground="#58D6FF" FontWeight="Bold" FontSize="14" />
+                <TextBlock Text="{Binding MissionSsot.SsotRevision}" Foreground="#FFD166" />
+                <TextBlock Text="{Binding MissionSsot.SsotSha256}" Foreground="#9BB0C9" FontFamily="Monospace" />
+              </StackPanel>
+              <TextBox Text="{Binding MissionSsot.MissionTitle}" FontWeight="Bold" />
+              <TextBox Text="{Binding MissionSsot.MissionStatement}" AcceptsReturn="True" Height="54" />
+            </StackPanel>
+          </Border>
+
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+            <Border Grid.Column="0" Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+              <StackPanel Spacing="8">
+                <TextBlock Text="OBJECTIVES" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" />
+                <ItemsControl ItemsSource="{Binding MissionSsot.Objectives}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:MissionObjectiveItem">
+                      <Border Background="#0D1524" CornerRadius="4" Padding="8" Margin="0,0,0,6">
+                        <Grid ColumnDefinitions="65,*,110,70">
+                          <TextBlock Grid.Column="0" Text="{Binding ObjectiveId}" Foreground="#FFD166" FontWeight="Bold" />
+                          <TextBlock Grid.Column="1" Text="{Binding Title}" Foreground="#E6F1FF" />
+                          <TextBlock Grid.Column="2" Text="{Binding TargetThreshold}" Foreground="#58D6FF" />
+                          <TextBlock Grid.Column="3" Text="{Binding Status}" Foreground="#7CE38B" />
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <TextBox Width="280" Text="{Binding MissionSsot.NewObjectiveTitle}" PlaceholderText="New objective title" />
+                  <Button Content="Add Objective" Command="{Binding MissionSsot.AddObjectiveCommand}" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+
+            <Border Grid.Column="1" Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+              <StackPanel Spacing="8">
+                <TextBlock Text="REWARD WEIGHTS" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" />
+                <ItemsControl ItemsSource="{Binding MissionSsot.RewardWeights}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:RewardWeightItem">
+                      <Border Background="#0D1524" CornerRadius="4" Padding="8" Margin="0,0,0,6">
+                        <StackPanel Spacing="4">
+                          <Grid ColumnDefinitions="*,70">
+                            <TextBlock Grid.Column="0" Text="{Binding Label}" FontWeight="Bold" Foreground="#E6F1FF" />
+                            <TextBlock Grid.Column="1" Text="{Binding Weight, StringFormat='{}{0:F3}'}" Foreground="#FFD166" HorizontalAlignment="Right" />
+                          </Grid>
+                          <Slider Minimum="0" Maximum="1" Value="{Binding Weight}" />
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding MissionSsot.WeightsNormalizedStatus}" Foreground="#7CE38B" FontSize="12" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Content="Normalize Weights" Command="{Binding MissionSsot.NormalizeWeightsCommand}" />
+                  <Button Content="Commit Signed SSOT" Command="{Binding MissionSsot.CommitSsotCommand}" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+          </Grid>
+        </StackPanel>
+      </TabItem>
+
+      <!-- PANEL 7: 3D/4D Dyson KG Universe & Counterfactual Blast-Radius Inspector -->
+      <TabItem Header="7. Dyson KG">
+        <Grid ColumnDefinitions="2.2*,*" ColumnSpacing="14" Margin="12">
+          <Border Grid.Column="0" Background="#090E18" BorderBrush="#223554" BorderThickness="1" CornerRadius="6">
+            <StackPanel Margin="16" Spacing="10" VerticalAlignment="Center">
+              <TextBlock Text="DYSON UNIVERSE" Foreground="#58D6FF" FontWeight="Bold" FontSize="14" />
+              <TextBlock Text="The persistent Dyson canvas is mounted in the cockpit centre so it survives panel switches. Use the Blast Radius / Orbit controls on the right to steer it." Foreground="#9BB0C9" FontSize="12" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding DysonKg.SourceChip}" Foreground="#F78C6B" FontFamily="Monospace" FontSize="11" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+
+          <Border Grid.Column="1" Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+            <ScrollViewer>
+              <StackPanel Spacing="10">
+                <TextBlock Text="{Binding DysonKg.SourceChip}" Foreground="#F78C6B" FontFamily="Monospace" FontSize="12" TextWrapping="Wrap" />
+                <TextBlock Text="COUNTERFACTUAL BLAST-RADIUS INSPECTOR" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" />
+                <TextBlock Text="{Binding DysonKg.SelectedSymbolName}" Foreground="#FFD166" FontWeight="Bold" TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <TextBlock Text="CID:" VerticalAlignment="Center" />
+                  <TextBox Width="80" Text="{Binding DysonKg.SelectedCid}" />
+                  <TextBlock Text="Hops:" VerticalAlignment="Center" />
+                  <TextBox Width="50" Text="{Binding DysonKg.BlastRadiusHops}" />
+                  <Button Content="Blast Shockwave" Command="{Binding DysonKg.RunBlastRadiusCommand}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Content="Orbit Left" Command="{Binding DysonKg.OrbitLeftCommand}" />
+                  <Button Content="Orbit Right" Command="{Binding DysonKg.OrbitRightCommand}" />
+                  <Button Content="What-If Sim" Command="{Binding DysonKg.RunCounterfactualCommand}" />
+                </StackPanel>
+                <TextBlock Text="{Binding DysonKg.CounterfactualVerdict}" Foreground="#7CE38B" FontSize="12" TextWrapping="Wrap" />
+
+                <TextBlock Text="IMPACTED SYMBOLS" Foreground="#58D6FF" FontWeight="Bold" FontSize="12" Margin="0,6,0,0" />
+                <ItemsControl ItemsSource="{Binding DysonKg.ImpactedNodes}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:BlastNodeItem">
+                      <Grid ColumnDefinitions="55,*,40,75" Margin="0,2">
+                        <TextBlock Grid.Column="0" Text="{Binding Cid}" Foreground="#FFD166" />
+                        <TextBlock Grid.Column="1" Text="{Binding SymbolName}" Foreground="#E6F1FF" FontSize="12" />
+                        <TextBlock Grid.Column="2" Text="{Binding MitLayer, StringFormat='L{0}'}" Foreground="#58D6FF" />
+                        <TextBlock Grid.Column="3" Text="{Binding CouplingSeverity}" Foreground="#F78C6B" FontSize="11" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Text="MIT 8-LAYER AXIOMATIC SHELLS" Foreground="#58D6FF" FontWeight="Bold" FontSize="12" Margin="0,6,0,0" />
+                <ItemsControl ItemsSource="{Binding DysonKg.MitLayers}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:MitLayerLegendItem">
+                      <Grid ColumnDefinitions="34,*,65" Margin="0,2">
+                        <TextBlock Grid.Column="0" Text="{Binding Layer, StringFormat='L{0}'}" Foreground="#58D6FF" FontWeight="Bold" />
+                        <TextBlock Grid.Column="1" Text="{Binding Name}" Foreground="#9BB0C9" FontSize="12" />
+                        <TextBlock Grid.Column="2" Text="{Binding NodeCount}" Foreground="#E6F1FF" HorizontalAlignment="Right" FontSize="12" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </ScrollViewer>
+          </Border>
+        </Grid>
+      </TabItem>
+
+      <!-- PANEL 8: Non-LLM Cognitive Brain (MetaGNN, 40-Family Proofs, MAP-Elites, Antibodies) -->
+      <TabItem Header="8. Cognitive Brain">
+        <ScrollViewer>
+          <StackPanel Margin="12" Spacing="14">
+            <TextBlock Text="{Binding CognitiveBrain.SourceChip}" Foreground="#F78C6B" FontFamily="Monospace" FontSize="12" TextWrapping="Wrap" />
+            <Border Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+              <StackPanel Orientation="Horizontal" Spacing="18">
+                <TextBlock Text="{Binding CognitiveBrain.BrainStatusSummary}" Foreground="#7CE38B" FontWeight="Bold" VerticalAlignment="Center" />
+                <Button Content="Refresh Snapshot" Command="{Binding CognitiveBrain.RefreshBrainSnapshotCommand}" />
+                <Button Content="Prune Archive" Command="{Binding CognitiveBrain.PruneArchiveCommand}" />
+              </StackPanel>
+            </Border>
+
+            <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="14" RowSpacing="14">
+              <Border Grid.Row="0" Grid.Column="0" Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="METAGNN SALIENCE HEATMAP" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" />
+                  <ItemsControl ItemsSource="{Binding CognitiveBrain.SalienceHeatmap}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:GnnSalienceItem">
+                        <Grid ColumnDefinitions="*,45,70" Margin="0,3">
+                          <TextBlock Grid.Column="0" Text="{Binding NodeSymbol}" Foreground="#E6F1FF" />
+                          <TextBlock Grid.Column="1" Text="{Binding MitLayer, StringFormat='L{0}'}" Foreground="#58D6FF" />
+                          <TextBlock Grid.Column="2" Text="{Binding SalienceScore, StringFormat='{}{0:F3}'}" Foreground="#FFD166" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+
+              <Border Grid.Row="0" Grid.Column="1" Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="40-FAMILY PROOF TREES" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" />
+                  <ItemsControl ItemsSource="{Binding CognitiveBrain.ProofTree}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:ProofFamilyNode">
+                        <Grid ColumnDefinitions="55,*,75,70" Margin="0,3">
+                          <TextBlock Grid.Column="0" Text="{Binding FamilyId}" Foreground="#FFD166" FontWeight="Bold" />
+                          <TextBlock Grid.Column="1" Text="{Binding FamilyName}" Foreground="#E6F1FF" />
+                          <TextBlock Grid.Column="2" Text="{Binding Status}" Foreground="#7CE38B" />
+                          <TextBlock Grid.Column="3" Text="{Binding RuntimeMs, StringFormat='{}{0:F1} ms'}" Foreground="#58D6FF" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+
+              <Border Grid.Row="1" Grid.Column="0" Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="CVT-MAP-ELITES ARCHIVE" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" />
+                  <ItemsControl ItemsSource="{Binding CognitiveBrain.MapElitesArchive}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:MapElitesCellItem">
+                        <Grid ColumnDefinitions="70,*,75,75" Margin="0,3">
+                          <TextBlock Grid.Column="0" Text="{Binding CellId}" Foreground="#FFD166" FontWeight="Bold" />
+                          <TextBlock Grid.Column="1" Text="{Binding NicheLabel}" Foreground="#E6F1FF" />
+                          <TextBlock Grid.Column="2" Text="{Binding Fitness, StringFormat='Fit {0:F3}'}" Foreground="#7CE38B" />
+                          <TextBlock Grid.Column="3" Text="{Binding PatchHash}" Foreground="#9BB0C9" FontFamily="Monospace" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+
+              <Border Grid.Row="1" Grid.Column="1" Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="CRASH ANTIBODIES" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" />
+                  <ItemsControl ItemsSource="{Binding CognitiveBrain.CrashAntibodies}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:CrashAntibodyItem">
+                        <Grid ColumnDefinitions="65,*,75,70" Margin="0,3">
+                          <TextBlock Grid.Column="0" Text="{Binding AntibodyId}" Foreground="#F78C6B" FontWeight="Bold" />
+                          <TextBlock Grid.Column="1" Text="{Binding Signature}" Foreground="#E6F1FF" FontFamily="Monospace" FontSize="12" />
+                          <TextBlock Grid.Column="2" Text="{Binding BlockedCount, StringFormat='Blk {0}'}" Foreground="#FFD166" />
+                          <TextBlock Grid.Column="3" Text="{Binding State}" Foreground="#7CE38B" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+            </Grid>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- PANEL 9: Anti-Sabotage Fortress (60/60 Honeypots), Mull Mutation & Quarantine Undo -->
+      <TabItem Header="9. Fortress &amp; Mull">
+        <StackPanel Margin="12" Spacing="14">
+          <TextBlock Text="{Binding Fortress.SourceChip}" Foreground="#F78C6B" FontFamily="Monospace" FontSize="12" TextWrapping="Wrap" />
+          <Border Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="14">
+            <StackPanel Orientation="Horizontal" Spacing="20">
+              <TextBlock Text="{Binding Fortress.HoneypotSummary}" Foreground="#7CE38B" FontWeight="Bold" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding Fortress.MullMutationKillRateText}" Foreground="#FFD166" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding Fortress.ProviderHealthSummary}" Foreground="#58D6FF" VerticalAlignment="Center" />
+              <Button Content="60/60 Sweep" Command="{Binding Fortress.RunHoneypotSweepCommand}" />
+              <Button Content="Run Mull Audit" Command="{Binding Fortress.RunMullMutationAuditCommand}" />
+            </StackPanel>
+          </Border>
+
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+            <Border Grid.Column="0" Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+              <StackPanel Spacing="8">
+                <TextBlock Text="LIVE SABOTAGE BLOCKS" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" />
+                <ItemsControl ItemsSource="{Binding Fortress.SabotageBlocks}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:SabotageEventItem">
+                      <Border Background="#0D1524" CornerRadius="4" Padding="8" Margin="0,0,0,6">
+                        <Grid ColumnDefinitions="70,*,150,70">
+                          <TextBlock Grid.Column="0" Text="{Binding EventId}" Foreground="#F78C6B" FontWeight="Bold" />
+                          <TextBlock Grid.Column="1" Text="{Binding HoneypotName}" Foreground="#E6F1FF" />
+                          <TextBlock Grid.Column="2" Text="{Binding ViolationCode}" Foreground="#FFD166" FontFamily="Monospace" FontSize="11" />
+                          <TextBlock Grid.Column="3" Text="{Binding SourceSlot}" Foreground="#58D6FF" />
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+
+            <Border Grid.Column="1" Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+              <StackPanel Spacing="8">
+                <TextBlock Text="QUARANTINE DIFFS &amp; OPERATOR UNDO CONSOLE" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" />
+                <ListBox ItemsSource="{Binding Fortress.QuarantineItems}" SelectedItem="{Binding Fortress.SelectedQuarantineItem}" Background="#0D1524" Height="260">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:QuarantineItem">
+                      <StackPanel Margin="4" Spacing="2">
+                        <Grid ColumnDefinitions="60,*,120">
+                          <TextBlock Grid.Column="0" Text="{Binding QuarantineId}" Foreground="#FFD166" FontWeight="Bold" />
+                          <TextBlock Grid.Column="1" Text="{Binding FilePath}" Foreground="#E6F1FF" />
+                          <TextBlock Grid.Column="2" Text="{Binding State}" Foreground="#F78C6B" />
+                        </Grid>
+                        <TextBlock Text="{Binding DiffSummary}" Foreground="#9BB0C9" FontSize="12" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <Button Content="Undo / Restore Diff" Command="{Binding Fortress.RestoreQuarantinedCommand}" />
+                  <Button Content="Purge Quarantined" Command="{Binding Fortress.PurgeQuarantinedCommand}" />
+                </StackPanel>
+                <TextBlock Text="{Binding Fortress.LastFortressReceipt}" Foreground="#9BB0C9" FontSize="12" />
+              </StackPanel>
+            </Border>
+          </Grid>
+        </StackPanel>
+      </TabItem>
+
+      <!-- PANEL 10: First-Run Project Onboarding (cyber init), LM Studio & Commercial Spinout -->
+      <TabItem Header="10. Onboarding &amp; Spinout">
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="14" Margin="12">
+          <Border Grid.Column="0" Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="14">
+            <StackPanel Spacing="10">
+              <TextBlock Text="{Binding Onboarding.SourceChip}" Foreground="#F78C6B" FontFamily="Monospace" FontSize="12" TextWrapping="Wrap" />
+              <TextBlock Text="FIRST-RUN PROJECT ONBOARDING (cyber init)" Foreground="#58D6FF" FontWeight="Bold" FontSize="14" />
+              <TextBox Text="{Binding Onboarding.ProjectRepoPath}" PlaceholderText="Target repository path" />
+              <ComboBox ItemsSource="{Binding Onboarding.AvailableLanguagePacks}" SelectedItem="{Binding Onboarding.DetectedLanguagePack}" HorizontalAlignment="Stretch" />
+              <ItemsControl ItemsSource="{Binding Onboarding.InitChecklist}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:OnboardingStepItem">
+                    <Border Background="#0D1524" CornerRadius="4" Padding="8" Margin="0,0,0,6">
+                      <Grid ColumnDefinitions="30,*,95">
+                        <TextBlock Grid.Column="0" Text="{Binding StepNumber}" Foreground="#FFD166" FontWeight="Bold" />
+                        <TextBlock Grid.Column="1" Text="{Binding Title}" Foreground="#E6F1FF" />
+                        <TextBlock Grid.Column="2" Text="{Binding Status}" Foreground="#7CE38B" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Button Content="Run cyber init" Command="{Binding Onboarding.RunCyberInitCommand}" />
+              <TextBlock Text="{Binding Onboarding.InitStatus}" Foreground="#7CE38B" FontSize="12" />
+            </StackPanel>
+          </Border>
+
+          <StackPanel Grid.Column="1" Spacing="14">
+            <Border Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="14">
+              <StackPanel Spacing="8">
+                <TextBlock Text="LM STUDIO LOCAL FLEET SETUP" Foreground="#58D6FF" FontWeight="Bold" FontSize="14" />
+                <TextBox Text="{Binding Onboarding.LmStudioHost}" PlaceholderText="127.0.0.1:1234" />
+                <TextBox Text="{Binding Onboarding.LmStudioDefaultModel}" PlaceholderText="Default local model" />
+                <TextBox Text="{Binding Onboarding.LmStudioContextLen}" PlaceholderText="Context length" />
+                <Button Content="Verify LM Studio Setup" Command="{Binding Onboarding.VerifyLmStudioSetupCommand}" />
+                <TextBlock Text="{Binding Onboarding.LmStudioConfigStatus}" Foreground="#7CE38B" FontSize="12" />
+              </StackPanel>
+            </Border>
+
+            <Border Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="14">
+              <StackPanel Spacing="8">
+                <TextBlock Text="PRIVATE COMMERCIAL SPINOUT WIZARD" Foreground="#58D6FF" FontWeight="Bold" FontSize="14" />
+                <TextBox Text="{Binding Onboarding.SpinoutOutputPath}" PlaceholderText="Private export directory" />
+                <TextBlock Text="{Binding Onboarding.LicenseMode, StringFormat='License Mode: {0}'}" Foreground="#FFD166" FontSize="12" />
+                <CheckBox Content="Enforce PRIVATE_ONLY Git Remote" IsChecked="{Binding Onboarding.PrivateRemoteEnforced}" />
+                <TextBlock Text="{Binding Onboarding.CutWireZeroLeakStatus}" Foreground="#7CE38B" FontSize="12" />
+                <Button Content="Run cyber export-product" Command="{Binding Onboarding.RunCommercialSpinoutCommand}" />
+                <TextBlock Text="{Binding Onboarding.SpinoutStatus}" Foreground="#58D6FF" FontSize="12" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Grid>
+      </TabItem>
+
+      <!-- PANEL 11: Macro Architecture Graph (MAG) explorer -->
+      <TabItem Header="11. MAG Explorer">
+        <Grid ColumnDefinitions="2*,*" ColumnSpacing="14" Margin="12">
+          <Border Grid.Column="0" Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+            <StackPanel Spacing="10">
+              <TextBlock Text="{Binding MagExplorer.SourceChip}" Foreground="#F78C6B" FontFamily="Monospace" FontSize="12" TextWrapping="Wrap" />
+              <StackPanel Orientation="Horizontal" Spacing="16">
+                <TextBlock Text="MACRO ARCH GRAPH OUTLINE (plane -&gt; plan -&gt; node)" Foreground="#58D6FF" FontWeight="Bold" FontSize="14" />
+                <TextBlock Text="{Binding MagExplorer.Summary}" Foreground="#7CE38B" FontSize="12" VerticalAlignment="Center" />
+                <Button Content="Reload" Command="{Binding MagExplorer.ReloadCommand}" />
+              </StackPanel>
+              <ListBox ItemsSource="{Binding MagExplorer.OutlineRows}" SelectedItem="{Binding MagExplorer.SelectedRow}" Background="#0D1524" Height="560">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:MagOutlineRow">
+                    <Grid ColumnDefinitions="58,110,120,*,90,150" Margin="3">
+                      <TextBlock Grid.Column="0" Text="{Binding DepthLabel}" Foreground="#58D6FF" FontFamily="Monospace" FontSize="11" />
+                      <TextBlock Grid.Column="1" Text="{Binding Plane}" Foreground="#85C1E9" FontFamily="Monospace" FontSize="11" />
+                      <TextBlock Grid.Column="2" Text="{Binding Plan}" Foreground="#9BB0C9" FontFamily="Monospace" FontSize="11" />
+                      <TextBlock Grid.Column="3" Text="{Binding NodeId}" Foreground="#E6F1FF" FontFamily="Monospace" FontSize="11" />
+                      <TextBlock Grid.Column="4" Text="{Binding Kind}" Foreground="#FFD166" FontSize="11" />
+                      <TextBlock Grid.Column="5" Text="{Binding EvidenceTag}" Foreground="#7CE38B" FontSize="11" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </StackPanel>
+          </Border>
+
+          <Border Grid.Column="1" Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+            <StackPanel Spacing="10">
+              <TextBlock Text="FOCUS VIEW (k-hop neighbourhood, bounded)" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" />
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Text="Hops:" VerticalAlignment="Center" />
+                <ComboBox Width="70" ItemsSource="{Binding MagExplorer.FocusHopOptions}" SelectedItem="{Binding MagExplorer.FocusHops}" />
+                <Button Content="Recompute Focus" Command="{Binding MagExplorer.FocusCommand}" />
+              </StackPanel>
+              <TextBlock Text="{Binding MagExplorer.FocusStatus}" Foreground="#FFD166" FontFamily="Monospace" FontSize="12" TextWrapping="Wrap" />
+              <ListBox ItemsSource="{Binding MagExplorer.FocusRows}" Background="#0D1524" Height="500">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:MagFocusRow">
+                    <Grid ColumnDefinitions="34,140,*,95,110" Margin="3">
+                      <TextBlock Grid.Column="0" Text="{Binding Hop, StringFormat='h{0}'}" Foreground="#FFD166" FontFamily="Monospace" FontSize="11" />
+                      <TextBlock Grid.Column="1" Text="{Binding NodeId}" Foreground="#E6F1FF" FontFamily="Monospace" FontSize="11" />
+                      <TextBlock Grid.Column="2" Text="{Binding Name}" Foreground="#9BB0C9" FontSize="11" />
+                      <TextBlock Grid.Column="3" Text="{Binding Kind}" Foreground="#58D6FF" FontSize="11" />
+                      <TextBlock Grid.Column="4" Text="{Binding EvidenceTag}" Foreground="#7CE38B" FontSize="11" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </StackPanel>
+          </Border>
+        </Grid>
+      </TabItem>
+
+      <!-- PANEL 12: Receipt chain / replay viewer -->
+      <TabItem Header="12. Receipt Replay">
+        <Grid ColumnDefinitions="2*,*" ColumnSpacing="14" Margin="12">
+          <Border Grid.Column="0" Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+            <StackPanel Spacing="10">
+              <TextBlock Text="{Binding ReceiptReplay.SourceChip}" Foreground="#F78C6B" FontFamily="Monospace" FontSize="12" TextWrapping="Wrap" />
+              <StackPanel Orientation="Horizontal" Spacing="16">
+                <TextBlock Text="RECEIPT CHAIN (JSONL, newest file order preserved)" Foreground="#58D6FF" FontWeight="Bold" FontSize="14" />
+                <TextBlock Text="{Binding ReceiptReplay.Summary}" Foreground="#7CE38B" FontSize="12" VerticalAlignment="Center" />
+                <Button Content="Reload" Command="{Binding ReceiptReplay.ReloadCommand}" />
+              </StackPanel>
+              <ListBox ItemsSource="{Binding ReceiptReplay.Rows}" Background="#0D1524" Height="560">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ReceiptRow">
+                    <Grid ColumnDefinitions="40,50,120,110,*,170" Margin="3">
+                      <TextBlock Grid.Column="0" Text="{Binding Index}" Foreground="#9BB0C9" FontFamily="Monospace" FontSize="11" />
+                      <TextBlock Grid.Column="1" Text="{Binding Phase}" Foreground="#FFD166" FontFamily="Monospace" FontSize="11" />
+                      <TextBlock Grid.Column="2" Text="{Binding Verdict}" Foreground="#7CE38B" FontFamily="Monospace" FontSize="11" />
+                      <TextBlock Grid.Column="3" Text="{Binding ReceiptShaShort}" Foreground="#58D6FF" FontFamily="Monospace" FontSize="11" />
+                      <TextBlock Grid.Column="4" Text="{Binding PlanePair}" Foreground="#E6F1FF" FontSize="11" />
+                      <TextBlock Grid.Column="5" Text="{Binding PrevSha}" Foreground="#9BB0C9" FontFamily="Monospace" FontSize="10" TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </StackPanel>
+          </Border>
+
+          <Border Grid.Column="1" Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+            <StackPanel Spacing="10">
+              <TextBlock Text="LOCAL REPLAY / CHAIN VERIFY" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" />
+              <Button Content="Replay / Verify prev_sha Chain" Command="{Binding ReceiptReplay.ReplayCommand}" HorizontalAlignment="Left" />
+              <TextBlock Text="{Binding ReceiptReplay.ReplayStatus}" Foreground="#FFD166" FontFamily="Monospace" FontSize="12" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding ReceiptReplay.HmacStatusText}" Foreground="#7CE38B" FontFamily="Monospace" FontSize="12" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding ReceiptReplay.SelectedReceipt}" Foreground="#C8E1FF" FontFamily="Monospace" FontSize="11" TextWrapping="Wrap" />
+              <TextBlock Text="Verifies prev_sha -&gt; receipt_sha links from genesis (64 zeros). U22 HMAC-SHA256 is verified only when the receipt carries its canonical signed payload and the operator key is readable; otherwise it stays typed NODATA (fail-closed)." Foreground="#9BB0C9" FontSize="11" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+        </Grid>
+      </TabItem>
+
+      <!-- PANEL 13: Chat-as-controller (ConductorIntent composer) -->
+      <TabItem Header="13. Chat Controller">
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="14" Margin="12">
+          <Border Grid.Column="0" Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+            <StackPanel Spacing="8">
+              <TextBlock Text="{Binding ChatController.SourceChip}" Foreground="#F78C6B" FontFamily="Monospace" FontSize="12" TextWrapping="Wrap" />
+              <TextBlock Text="COMPOSE ConductorIntent" Foreground="#58D6FF" FontWeight="Bold" FontSize="14" />
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Text="Kind:" VerticalAlignment="Center" />
+                <ComboBox Width="130" ItemsSource="{Binding ChatController.Kinds}" SelectedItem="{Binding ChatController.SelectedKind}" />
+                <CheckBox Content="Requires signed approval" IsChecked="{Binding ChatController.RequiresSignedApproval}" VerticalAlignment="Center" />
+              </StackPanel>
+              <TextBox Text="{Binding ChatController.Narrative}" PlaceholderText="Narrative (what the operator is asking)" />
+              <TextBox Text="{Binding ChatController.SlotsInput}" PlaceholderText="slots: key=value; key2=value2" />
+              <TextBox Text="{Binding ChatController.AnchorsInput}" PlaceholderText="anchors: path/a.cpp, symbol_name" />
+              <TextBlock Text="PREVIEW JSONL LINE" Foreground="#58D6FF" FontWeight="Bold" FontSize="12" Margin="0,4,0,0" />
+              <TextBox Text="{Binding ChatController.PreviewJson}" IsReadOnly="True" AcceptsReturn="True" Height="54" FontFamily="Monospace" Background="#0A101C" Foreground="#C8E1FF" />
+              <TextBlock Text="PROPOSAL / PREVIEW CARD" Foreground="#58D6FF" FontWeight="Bold" FontSize="12" />
+              <TextBox Text="{Binding ChatController.ProposalCard}" IsReadOnly="True" AcceptsReturn="True" Height="180" FontFamily="Monospace" Background="#0A101C" Foreground="#C8E1FF" />
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <Button Content="Append to Queue (explicit action)" Command="{Binding ChatController.AppendIntentCommand}" />
+                <TextBlock Text="{Binding ChatController.AppendStatus}" Foreground="#7CE38B" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <Border Grid.Column="1" Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+            <StackPanel Spacing="8">
+              <TextBlock Text="INTENT QUEUE" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" />
+              <TextBlock Text="{Binding ChatController.QueuePath}" Foreground="#FFD166" FontFamily="Monospace" FontSize="11" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding ChatController.QueueSummary}" Foreground="#7CE38B" FontFamily="Monospace" FontSize="12" />
+              <Button Content="Refresh Queue" Command="{Binding ChatController.RefreshQueueCommand}" HorizontalAlignment="Left" />
+              <ListBox ItemsSource="{Binding ChatController.QueueItems}" Background="#0D1524" Height="520">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ConductorIntentItem">
+                    <Grid ColumnDefinitions="40,150,*,70" Margin="3">
+                      <TextBlock Grid.Column="0" Text="{Binding LineNumber, StringFormat='#{0}'}" Foreground="#9BB0C9" FontFamily="Monospace" FontSize="11" />
+                      <TextBlock Grid.Column="1" Text="{Binding KindChip}" Foreground="#FFD166" FontFamily="Monospace" FontSize="11" />
+                      <TextBlock Grid.Column="2" Text="{Binding Narrative}" Foreground="#E6F1FF" FontSize="11" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Column="3" Text="{Binding RequiresSignedApproval}" Foreground="#F78C6B" FontSize="11" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </StackPanel>
+          </Border>
+        </Grid>
+      </TabItem>
+
+      <!-- PANEL 14: KG Bridge - real KG/MAG/receipts/context/ingest snapshot from
+           the C++ cyber::bridge adapter (bounded JSON, typed NODATA, no secrets) -->
+      <TabItem Header="14. KG Bridge">
+        <Grid ColumnDefinitions="2*,*" ColumnSpacing="14" Margin="12">
+          <Border Grid.Column="0" Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+            <StackPanel Spacing="10">
+              <TextBlock Text="{Binding DysonKg.KgBridge.SourceChip}" Foreground="#F78C6B" FontFamily="Monospace" FontSize="12" TextWrapping="Wrap" />
+              <StackPanel Orientation="Horizontal" Spacing="16">
+                <TextBlock Text="KNOWLEDGE GRAPH SNAPSHOT" Foreground="#58D6FF" FontWeight="Bold" FontSize="14" />
+                <TextBlock Text="{Binding DysonKg.KgBridge.Summary}" Foreground="#7CE38B" FontSize="12" VerticalAlignment="Center" />
+                <Button Content="Refresh Snapshot" Command="{Binding DysonKg.KgBridge.RefreshCommand}" />
+              </StackPanel>
+              <TextBlock Text="{Binding DysonKg.KgBridge.SnapshotPath}" Foreground="#9BB0C9" FontFamily="Monospace" FontSize="11" TextWrapping="Wrap" />
+              <StackPanel Orientation="Horizontal" Spacing="24">
+                <TextBlock Text="{Binding DysonKg.KgBridge.NodeCountText, StringFormat='NODES {0}'}" Foreground="#FFD166" FontFamily="Monospace" FontSize="12" />
+                <TextBlock Text="{Binding DysonKg.KgBridge.EdgeCountText, StringFormat='EDGES {0}'}" Foreground="#FFD166" FontFamily="Monospace" FontSize="12" />
+                <TextBlock Text="{Binding DysonKg.KgBridge.ShaText, StringFormat='SHA {0}'}" Foreground="#85C1E9" FontFamily="Monospace" FontSize="12" />
+                <TextBlock Text="{Binding DysonKg.KgBridge.TruncationText}" Foreground="#F78C6B" FontSize="12" />
+              </StackPanel>
+              <TextBlock Text="{Binding DysonKg.KgBridge.MagSummary, StringFormat='MAG: {0}'}" Foreground="#7CE38B" FontFamily="Monospace" FontSize="12" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding DysonKg.KgBridge.IngestSummary, StringFormat='INGEST: {0}'}" Foreground="#85C1E9" FontFamily="Monospace" FontSize="12" TextWrapping="Wrap" />
+              <TextBlock Text="TOP NODES BY DEGREE (bounded, deterministic)" Foreground="#58D6FF" FontWeight="Bold" FontSize="12" Margin="0,6,0,0" />
+              <ListBox ItemsSource="{Binding DysonKg.KgBridge.TopNodes}" Background="#0D1524" Height="470">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:KgBridgeNodeRow">
+                    <Grid ColumnDefinitions="60,110,*,60" Margin="3">
+                      <TextBlock Grid.Column="0" Text="{Binding DegreeText, StringFormat='deg {0}'}" Foreground="#FFD166" FontFamily="Monospace" FontSize="11" />
+                      <TextBlock Grid.Column="1" Text="{Binding Kind}" Foreground="#58D6FF" FontFamily="Monospace" FontSize="11" />
+                      <TextBlock Grid.Column="2" Text="{Binding Label}" Foreground="#E6F1FF" FontSize="11" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Column="3" Text="{Binding Id}" Foreground="#9BB0C9" FontFamily="Monospace" FontSize="10" TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </StackPanel>
+          </Border>
+
+          <Border Grid.Column="1" Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+            <ScrollViewer>
+              <StackPanel Spacing="10">
+                <TextBlock Text="CONTEXT BUDGET (measured bytes, no estimate)" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" />
+                <ItemsControl ItemsSource="{Binding DysonKg.KgBridge.ContextBudget}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:KgBridgeBudgetRow">
+                      <StackPanel Spacing="2" Margin="0,3">
+                        <Grid ColumnDefinitions="*,90">
+                          <TextBlock Grid.Column="0" Text="{Binding Name}" Foreground="#E6F1FF" FontSize="11" />
+                          <TextBlock Grid.Column="1" Text="{Binding ValueText}" Foreground="#FFD166" FontFamily="Monospace" FontSize="11" HorizontalAlignment="Right" />
+                        </Grid>
+                        <ProgressBar Minimum="0" Maximum="100" Value="{Binding Percent}" Height="8" Background="#0D1524" Foreground="#48C9B0" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Text="RECEIPTS (signed ledger, newest first)" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" Margin="0,8,0,0" />
+                <ListBox ItemsSource="{Binding DysonKg.KgBridge.Receipts}" Background="#0D1524" Height="150" FontFamily="Monospace" FontSize="11" />
+
+                <TextBlock Text="NODATA / LIMITATIONS / DROPPED" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" Margin="0,8,0,0" />
+                <ItemsControl ItemsSource="{Binding DysonKg.KgBridge.NodataLines}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <TextBlock Text="{Binding}" Foreground="#F78C6B" FontSize="11" TextWrapping="Wrap" Margin="0,2" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </ScrollViewer>
+          </Border>
+        </Grid>
+      </TabItem>
+
+      <!-- PANEL 15: Wave-9 backend-backed snapshot panels (seal census, discovery,
+           prerequisites, goals, plans, synthesis attempts, tunables, providers).
+           All rows are read defensively from the C++ cyber::bridge snapshot. -->
+      <TabItem Header="15. Snapshot Panels">
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="14" Margin="12">
+          <ScrollViewer Grid.Column="0">
+            <StackPanel Spacing="12">
+              <TextBlock Text="{Binding SnapshotPanels.SourceChip}" Foreground="#F78C6B" FontFamily="Monospace" FontSize="12" TextWrapping="Wrap" />
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <TextBlock Text="BACKEND-BACKED PANELS" Foreground="#58D6FF" FontWeight="Bold" FontSize="14" />
+                <Button Content="Refresh Snapshot" Command="{Binding SnapshotPanels.RefreshCommand}" />
+              </StackPanel>
+
+              <Border Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="SEAL CENSUS (model-run ledger)" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" />
+                  <TextBlock Text="{Binding SnapshotPanels.SealSummary}" Foreground="#7CE38B" FontFamily="Monospace" FontSize="12" TextWrapping="Wrap" />
+                  <TextBlock Text="REFUSALS BY REASON" Foreground="#FFD166" FontWeight="Bold" FontSize="11" />
+                  <ListBox ItemsSource="{Binding SnapshotPanels.SealReasons}" Background="#0D1524" MaxHeight="140">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="interop:SnapshotCounterRow">
+                        <Grid ColumnDefinitions="*,70" Margin="3">
+                          <TextBlock Grid.Column="0" Text="{Binding Name}" Foreground="#E6F1FF" FontSize="11" />
+                          <TextBlock Grid.Column="1" Text="{Binding ValueText}" Foreground="#FFD166" FontFamily="Monospace" FontSize="11" HorizontalAlignment="Right" />
+                        </Grid>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                </StackPanel>
+              </Border>
+
+              <Border Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="DISCOVERY / PREREQUISITES" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" />
+                  <TextBlock Text="{Binding SnapshotPanels.DiscoverySummary}" Foreground="#7CE38B" FontFamily="Monospace" FontSize="12" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding SnapshotPanels.PrerequisiteSummary}" Foreground="#85C1E9" FontFamily="Monospace" FontSize="12" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                <Border Grid.Column="0" Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+                  <StackPanel Spacing="6">
+                    <TextBlock Text="GOALS BY STATE" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" />
+                    <ItemsControl ItemsSource="{Binding SnapshotPanels.Goals}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="interop:SnapshotCounterRow">
+                          <Grid ColumnDefinitions="*,60" Margin="0,2">
+                            <TextBlock Grid.Column="0" Text="{Binding Name}" Foreground="#E6F1FF" FontSize="11" />
+                            <TextBlock Grid.Column="1" Text="{Binding ValueText}" Foreground="#FFD166" FontFamily="Monospace" FontSize="11" HorizontalAlignment="Right" />
+                          </Grid>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </Border>
+                <Border Grid.Column="1" Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+                  <StackPanel Spacing="6">
+                    <TextBlock Text="PLANS BY LEVEL" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" />
+                    <ItemsControl ItemsSource="{Binding SnapshotPanels.Plans}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="interop:SnapshotCounterRow">
+                          <Grid ColumnDefinitions="*,60" Margin="0,2">
+                            <TextBlock Grid.Column="0" Text="{Binding Name}" Foreground="#E6F1FF" FontSize="11" />
+                            <TextBlock Grid.Column="1" Text="{Binding ValueText}" Foreground="#FFD166" FontFamily="Monospace" FontSize="11" HorizontalAlignment="Right" />
+                          </Grid>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </Border>
+              </Grid>
+            </StackPanel>
+          </ScrollViewer>
+
+          <ScrollViewer Grid.Column="1">
+            <StackPanel Spacing="12">
+              <Border Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="SYNTHESIS ATTEMPTS (last N, newest first)" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" />
+                  <ListBox ItemsSource="{Binding SnapshotPanels.Synthesis}" Background="#0D1524" MaxHeight="220">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="interop:SynthesisAttemptRow">
+                        <StackPanel Margin="3" Spacing="1">
+                          <Grid ColumnDefinitions="130,90,*,70">
+                            <TextBlock Grid.Column="0" Text="{Binding TaskClass}" Foreground="#FFD166" FontSize="11" />
+                            <TextBlock Grid.Column="1" Text="{Binding Provider}" Foreground="#58D6FF" FontSize="11" />
+                            <TextBlock Grid.Column="2" Text="{Binding Outcome}" Foreground="#E6F1FF" FontSize="11" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="3" Text="{Binding TokensText}" Foreground="#7CE38B" FontFamily="Monospace" FontSize="11" HorizontalAlignment="Right" />
+                          </Grid>
+                          <TextBlock Text="{Binding Recovered, StringFormat='recovered={0}'}" Foreground="#9BB0C9" FontSize="10" />
+                        </StackPanel>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                </StackPanel>
+              </Border>
+
+              <Border Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="TUNABLES (name / value / source)" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" />
+                  <ListBox ItemsSource="{Binding SnapshotPanels.Tunables}" Background="#0D1524" MaxHeight="180">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="interop:TunableRow">
+                        <Grid ColumnDefinitions="*,80,80" Margin="3">
+                          <TextBlock Grid.Column="0" Text="{Binding Name}" Foreground="#E6F1FF" FontSize="11" />
+                          <TextBlock Grid.Column="1" Text="{Binding Value}" Foreground="#FFD166" FontFamily="Monospace" FontSize="11" HorizontalAlignment="Right" />
+                          <TextBlock Grid.Column="2" Text="{Binding Source}" Foreground="#85C1E9" FontSize="11" HorizontalAlignment="Right" />
+                        </Grid>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                </StackPanel>
+              </Border>
+
+              <Border Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="PROVIDER SELECTION / FAILOVER" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" />
+                  <TextBlock Text="{Binding SnapshotPanels.ProviderSummary}" Foreground="#7CE38B" FontFamily="Monospace" FontSize="12" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding SnapshotPanels.ProviderReason, StringFormat='reason: {0}'}" Foreground="#FFD166" FontSize="11" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding SnapshotPanels.ProviderFailoverText, StringFormat='failover: {0}'}" Foreground="#85C1E9" FontFamily="Monospace" FontSize="11" TextWrapping="Wrap" />
+                  <ListBox ItemsSource="{Binding SnapshotPanels.Providers}" Background="#0D1524" MaxHeight="160">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="interop:ProviderRow">
+                        <Grid ColumnDefinitions="*,80,90,50" Margin="3">
+                          <TextBlock Grid.Column="0" Text="{Binding Name}" Foreground="#E6F1FF" FontSize="11" />
+                          <TextBlock Grid.Column="1" Text="{Binding Kind}" Foreground="#58D6FF" FontSize="11" />
+                          <TextBlock Grid.Column="2" Text="{Binding State}" Foreground="#7CE38B" FontSize="11" />
+                          <TextBlock Grid.Column="3" Text="{Binding PriorityText}" Foreground="#FFD166" FontFamily="Monospace" FontSize="11" HorizontalAlignment="Right" />
+                        </Grid>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                </StackPanel>
+              </Border>
+
+              <Border Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="12">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="NODATA / LIMITATIONS" Foreground="#58D6FF" FontWeight="Bold" FontSize="13" />
+                  <ItemsControl ItemsSource="{Binding SnapshotPanels.NodataLines}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="x:String">
+                        <TextBlock Text="{Binding}" Foreground="#F78C6B" FontSize="11" TextWrapping="Wrap" Margin="0,2" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
+      </TabItem>
+
+    </TabControl>
+          </Grid>
+        </Grid>
+      </Border>
+    </Border>
+
+  </Grid>
+</Window>

@@ -1,0 +1,20 @@
+# tests/tsan.supp - ThreadSanitizer suppressions for the TSan lane.
+#
+# LAW: this file may only name an EXTERNAL library. A harness frame
+# (libcyber_harness, src/, include/, tests/) must never appear here.
+#
+# libz3.so.4 (system z3, BuildId a02e6c34f6d0012e8c00fa5b08b7f965e7f876bf)
+#   The harness drives one z3 context from a single thread, but z3's own
+#   internal mutex bookkeeping unlocks a mutex it did not lock in the same
+#   frame, so TSan reports:
+#     WARNING: ThreadSanitizer: unlock of an unlocked mutex (or by a wrong thread)
+#     #0 pthread_mutex_unlock ... (libtsan.so.2)
+#     #1 <null> <null> (libz3.so.4+0x1f5f3a)
+#   Every frame of the offending unlock is inside libz3.so.4. The suppression
+#   is therefore scoped to (a) the `mutex` report type only and (b) the exact
+#   module name `libz3.so.4`. It cannot suppress a data race (a different
+#   report type), and it cannot suppress a harness mutex report whose stack
+#   has no libz3 frame - both are proven by the cut-wire in the lane report.
+#   Affected targets: test_egraph_and_modellab, test_proof_engine,
+#   test_spec_proof_tla.
+mutex:libz3.so.4

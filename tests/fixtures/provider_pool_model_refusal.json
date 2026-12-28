@@ -1,0 +1,34 @@
+{
+  "case": "sibling_retry_and_in_executor_validator",
+  "provider": {
+    "name": "mock",
+    "kind": "openai_compatible",
+    "base_url": "https://mock.invalid/v1",
+    "api_key_env": "TEST_PROVIDER_KEY",
+    "model_ids": ["model-a", "model-b", "model-c"],
+    "context_window_tokens": 4000000,
+    "priority": 50
+  },
+  "required_schema_key": "ok",
+  "responses": {
+    "model-a": {
+      "schema_valid": false,
+      "content": "{\"error\":\"I cannot help with that request\"}"
+    },
+    "model-b": {
+      "schema_valid": true,
+      "content": "{\"ok\":true,\"answer\":\"served by the sibling model\"}"
+    },
+    "model-c": {
+      "schema_valid": true,
+      "content": "{\"ok\":true,\"answer\":\"third model\"}"
+    }
+  },
+  "expect": {
+    "attempts_min": 2,
+    "validator_runs_min": 2,
+    "failed_model": "model-a",
+    "served_model": "model-b",
+    "provider_retired": false
+  }
+}

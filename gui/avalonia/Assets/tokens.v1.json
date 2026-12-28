@@ -1,0 +1,39 @@
+{
+  "schema": "cyber.design.tokens.v1",
+  "provenance": "self-audited",
+  "themes": {
+    "dark": {
+      "bg.canvas": "#0B0F14",
+      "bg.rail": "#111722",
+      "bg.card": "#161E2C",
+      "border.subtle": "#243044",
+      "text.primary": "#E6EDF3",
+      "text.muted": "#929CA6",
+      "accent.live": "#00E5A0",
+      "accent.nodata": "#E3B341",
+      "accent.red": "#FF6B63",
+      "accent.pulse": "#58A6FF"
+    },
+    "high_contrast": {
+      "bg.canvas": "#000000",
+      "bg.rail": "#0A0A0A",
+      "bg.card": "#141414",
+      "border.subtle": "#FFFFFF",
+      "text.primary": "#FFFFFF",
+      "text.muted": "#D0D7DE",
+      "accent.live": "#00FF9D",
+      "accent.nodata": "#FFD43B",
+      "accent.red": "#FF4D4F",
+      "accent.pulse": "#40A9FF"
+    }
+  },
+  "motion": {
+    "reduced_motion_duration_ms": 0,
+    "question_pulse_hz": 2.0
+  },
+  "perf_budget": {
+    "max_controls_per_view": 500,
+    "max_bindings_per_view": 200,
+    "max_tree_depth": 10
+  }
+}

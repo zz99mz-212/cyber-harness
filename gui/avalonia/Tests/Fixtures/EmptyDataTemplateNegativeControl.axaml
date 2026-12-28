@@ -1,0 +1,83 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:vm="using:CyberMissionControl.ViewModels">
+
+  <!--
+    CW_30_27 fixture: an intentionally EMPTY DataTemplate shell.
+
+    The template renders a single blank Panel whose background equals the host
+    window background. Applied to a real MissionControlViewModel inside a real
+    Window it must make VisionQaRunner.Evaluate return FAIL with an exact
+    blank-region map covering the whole client area - the negative control that
+    proves the QA detector is not vacuous.
+
+    The matched positive control lives in the same dictionary: the SAME host,
+    the SAME evaluator and the SAME window size, but a populated template that
+    must PASS.
+  -->
+
+  <!-- Negative control: no children, uniform background. -->
+  <DataTemplate x:Key="EmptyPanelDataTemplate" DataType="vm:MissionControlViewModel">
+    <Panel Background="#0A0F17" />
+  </DataTemplate>
+
+  <!-- Positive control: structured, populated surface. Only theme-independent
+       controls (Panel/Border/TextBlock/Shapes) are used so the render does not
+       depend on the Fluent control theme being installed. -->
+  <DataTemplate x:Key="PopulatedPanelDataTemplate" DataType="vm:MissionControlViewModel">
+    <Grid Background="#0A0F17">
+      <!-- Full-bleed gradient: guarantees a genuinely structured surface with
+           many distinct colours (the QA metric requires >= 32). -->
+      <Rectangle>
+        <Rectangle.Fill>
+          <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+            <GradientStop Offset="0" Color="#0A0F17" />
+            <GradientStop Offset="0.45" Color="#1F4E79" />
+            <GradientStop Offset="1" Color="#3FB950" />
+          </LinearGradientBrush>
+        </Rectangle.Fill>
+      </Rectangle>
+
+      <Grid RowDefinitions="72,*" ColumnDefinitions="240,*">
+        <Border Grid.Row="0" Grid.ColumnSpan="2"
+                Background="#111A26" BorderBrush="#2A3A4F" BorderThickness="0,0,0,1">
+          <TextBlock Text="CYBER MISSION CONTROL - populated fixture"
+                     Foreground="#E6EDF3" FontSize="18" FontWeight="Bold"
+                     VerticalAlignment="Center" Margin="16,0" />
+        </Border>
+
+        <Border Grid.Row="1" Grid.Column="0"
+                Background="#0D1520" BorderBrush="#2A3A4F" BorderThickness="0,0,1,0">
+          <StackPanel Margin="12" Spacing="8">
+            <TextBlock Text="PHASES" Foreground="#7FB2FF" FontSize="12" FontWeight="Bold" />
+            <TextBlock Text="L0 substrate" Foreground="#E6EDF3" />
+            <TextBlock Text="L1 control" Foreground="#E6EDF3" />
+            <TextBlock Text="L2 knowledge" Foreground="#E6EDF3" />
+            <TextBlock Text="L3 metrology" Foreground="#E6EDF3" />
+            <TextBlock Text="L4 fortress" Foreground="#E6EDF3" />
+            <TextBlock Text="L5 fleet" Foreground="#E6EDF3" />
+          </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="1" Grid.Column="1" Margin="16" RowDefinitions="Auto,*">
+          <Border Grid.Row="0" Background="#101B29" BorderBrush="#33557F"
+                  BorderThickness="1" CornerRadius="8" Padding="12">
+            <StackPanel Spacing="6">
+              <TextBlock Text="TELEMETRY" Foreground="#8BD5CA" FontSize="14" FontWeight="Bold" />
+              <TextBlock Text="frames: 4096   ring: live   daemon: attached" Foreground="#E6EDF3" />
+              <TextBlock Text="lamport: 1042   crc: 0xC0DE" Foreground="#8B949E" />
+            </StackPanel>
+          </Border>
+
+          <Grid Grid.Row="1" Margin="0,16,0,0" ColumnDefinitions="*,*" RowDefinitions="*,*">
+            <Ellipse Grid.Row="0" Grid.Column="0" Fill="#F85149" Margin="8" />
+            <Ellipse Grid.Row="0" Grid.Column="1" Fill="#E3B341" Margin="8" />
+            <Ellipse Grid.Row="1" Grid.Column="0" Fill="#58A6FF" Margin="8" />
+            <Ellipse Grid.Row="1" Grid.Column="1" Fill="#00E5A0" Margin="8" />
+          </Grid>
+        </Grid>
+      </Grid>
+    </Grid>
+  </DataTemplate>
+
+</ResourceDictionary>

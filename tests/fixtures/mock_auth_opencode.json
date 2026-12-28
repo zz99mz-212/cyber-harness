@@ -1,0 +1,7 @@
+{
+  "opencode": { "type": "api", "key": "fake-opencode-key" },
+  "opencode-go": { "type": "api", "key": "fake-opencode-go-key" },
+  "lmstudio": { "type": "api", "key": "fake-lmstudio-key" },
+  "empty": { "type": "api", "key": "" },
+  "notobj": "x"
+}

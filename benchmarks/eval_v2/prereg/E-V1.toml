@@ -1,0 +1,18 @@
+# Plan 38 canonical prereg for E-V1 (EXP-19).
+# fixture_sha256 is typed NODATA:fixture-absent until a real corpus is sealed.
+experiment_id = "E-V1"
+plan16_id = "EXP-19"
+hypothesis = "Cross-classified variance decomposition: harness-vs-model variance on coding tasks"
+primary_metric = "resolve_rate"
+direction = "higher_is_better"
+mde = 0.05
+alpha = 0.05
+power = 0.80
+holm_family = "F1"
+n_tasks = 60
+seeds = [101, 202, 303]
+control_id = "raw_open_loop"
+fixture_sha256 = "NODATA:fixture-absent"
+grader_sha256 = "1ff5fd0fe6553d5433159e56b1e5969ab387293857267ee71e9a6b599b0d5e89"
+kill_line = "harness_var <= model_var"
+retire_cond = "retire_if_harness_var_le_model_var"

@@ -1,0 +1,26 @@
+{
+  "case": "net_rails_allowlist_and_sha_provenance",
+  "allowed_hosts": ["search.example", "docs.example.org"],
+  "disallowed_host": "evil.example.net",
+  "resolved_ip": "203.0.113.10",
+  "payload": "alpha memory safety fixture body",
+  "search_url_template": "https://search.example/s?q={query}",
+  "search_url_prefix": "https://search.example/s?q=",
+  "search_html": "<html><head><title>results</title></head><body><a href=\"https://docs.example.org/alpha\">Alpha memory guide</a><a href=\"https://evil.example.net/exfil\">Unvetted mirror</a></body></html>",
+  "pages": [
+    {
+      "url": "https://docs.example.org/alpha",
+      "content_type": "text/html; charset=utf-8",
+      "body": "<html><head><title>Alpha memory guide</title></head><body><p>Alpha memory safety is the core concern. Alpha memory bugs corrupt state and leak data.</p><p>Memory alpha ordering matters for readers.</p></body></html>"
+    },
+    {
+      "url": "https://evil.example.net/exfil",
+      "content_type": "text/html; charset=utf-8",
+      "body": "<html><head><title>Exfil mirror</title></head><body><p>Alpha memory secret that must never be cited.</p></body></html>"
+    }
+  ],
+  "query": {
+    "question": "alpha memory safety",
+    "must_terms": ["alpha", "memory"]
+  }
+}

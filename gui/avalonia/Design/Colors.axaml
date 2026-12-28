@@ -1,0 +1,54 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!--
+    Cybernetic Harness palette.
+    Clean-room synthesis of the operator's design language:
+      Anvil studio  (studio/theme/default_theme.json, Themes/GlassStyles.axaml): deep navy base,
+                    royal-blue + saffron accents, translucent "glass" surfaces, subtle white borders.
+      New Horizons  (packages/ui/src/theme/themes/new-horizons.json): warm/violet accent pair,
+                    muted text tiers, green success / amber warning / coral error.
+    All values are re-derived here; no upstream markup is copied.
+  -->
+  <Styles.Resources>
+    <!-- base surfaces -->
+    <SolidColorBrush x:Key="Theme.Brush.BgBase" Color="#0A0F17" />
+    <SolidColorBrush x:Key="Theme.Brush.BgDeep" Color="#060A10" />
+    <SolidColorBrush x:Key="Theme.Brush.Surface1" Color="#0F1724" />
+    <SolidColorBrush x:Key="Theme.Brush.Surface2" Color="#131E2E" />
+    <SolidColorBrush x:Key="Theme.Brush.SurfaceRaised" Color="#17253A" />
+    <SolidColorBrush x:Key="Theme.Brush.SurfaceInset" Color="#0B1220" />
+
+    <!-- translucent glass -->
+    <SolidColorBrush x:Key="Theme.Brush.GlassBlue" Color="#1A3F7BFF" />
+    <SolidColorBrush x:Key="Theme.Brush.GlassSaffron" Color="#1AF5C451" />
+    <SolidColorBrush x:Key="Theme.Brush.GlassNeutral" Color="#0DFFFFFF" />
+
+    <!-- lines -->
+    <SolidColorBrush x:Key="Theme.Brush.BorderSubtle" Color="#14FFFFFF" />
+    <SolidColorBrush x:Key="Theme.Brush.BorderStrong" Color="#26FFFFFF" />
+    <SolidColorBrush x:Key="Theme.Brush.BorderAccent" Color="#4058D6FF" />
+
+    <!-- text -->
+    <SolidColorBrush x:Key="Theme.Brush.TextPrimary" Color="#EAF2FF" />
+    <SolidColorBrush x:Key="Theme.Brush.TextSecondary" Color="#9FB0C8" />
+    <SolidColorBrush x:Key="Theme.Brush.TextMuted" Color="#7C8FA8" />
+
+    <!-- accents / state -->
+    <SolidColorBrush x:Key="Theme.Brush.AccentPrimary" Color="#58D6FF" />
+    <SolidColorBrush x:Key="Theme.Brush.AccentBlue" Color="#5B8DFF" />
+    <SolidColorBrush x:Key="Theme.Brush.AccentBlueDeep" Color="#2563EB" />
+    <SolidColorBrush x:Key="Theme.Brush.AccentSaffron" Color="#F5C451" />
+    <SolidColorBrush x:Key="Theme.Brush.AccentViolet" Color="#9D7CD8" />
+    <SolidColorBrush x:Key="Theme.Brush.AccentPeach" Color="#FAB283" />
+    <SolidColorBrush x:Key="Theme.Brush.Success" Color="#7CE38B" />
+    <SolidColorBrush x:Key="Theme.Brush.Warning" Color="#FFD166" />
+    <SolidColorBrush x:Key="Theme.Brush.Danger" Color="#F78C6B" />
+    <SolidColorBrush x:Key="Theme.Brush.Info" Color="#56B6C2" />
+
+    <!-- semantic aliases -->
+    <SolidColorBrush x:Key="Theme.Brush.Rail" Color="#0C1420" />
+    <SolidColorBrush x:Key="Theme.Brush.Inspector" Color="#0D1623" />
+    <SolidColorBrush x:Key="Theme.Brush.ChatOperator" Color="#1A3F7BFF" />
+    <SolidColorBrush x:Key="Theme.Brush.ChatController" Color="#0FFFFFFF" />
+  </Styles.Resources>
+</Styles>

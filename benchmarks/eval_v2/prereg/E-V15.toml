@@ -1,0 +1,18 @@
+# Plan 38 canonical prereg for E-V15 (EXP-33).
+# fixture_sha256 is typed NODATA:fixture-absent until a real corpus is sealed.
+experiment_id = "E-V15"
+plan16_id = "EXP-33"
+hypothesis = "Embedding bridge 4-control 7-gate certification on held-out pairs"
+primary_metric = "bridge_gates_passed"
+direction = "higher_is_better"
+mde = 0.05
+alpha = 0.05
+power = 0.80
+holm_family = "F5"
+n_tasks = 40
+seeds = [101, 202, 303]
+control_id = "shuffled_latent_control"
+fixture_sha256 = "NODATA:fixture-absent"
+grader_sha256 = "799438e9ba43354eabe79e150bf43083f50ebdd56feaed79f44ca9baed775fbc"
+kill_line = "any_gate_fails_or_bridge_loses_control"
+retire_cond = "retire_if_any_gate_fails"

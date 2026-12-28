@@ -1,0 +1,63 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="using:CyberMissionControl.Controls"
+             x:Class="CyberMissionControl.Controls.ModelIsoDashboard"
+             x:DataType="ctrl:ModelIsoDashboardViewModel"
+             Background="#0B0F14">
+
+  <Design.DataContext>
+    <ctrl:ModelIsoDashboardViewModel />
+  </Design.DataContext>
+
+  <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="12">
+
+    <!-- ===== header: iso suite summary ===== -->
+    <Border Grid.Row="0" Background="#111722" BorderBrush="#243044" BorderThickness="1"
+            CornerRadius="6" Padding="10,8">
+      <StackPanel Spacing="4">
+        <TextBlock Text="MODEL ISOMORPHISM DASHBOARD" FontWeight="Bold" FontSize="14" Foreground="#E6EDF3" />
+        <TextBlock Text="{Binding Summary}" FontSize="12" Foreground="#00E5A0" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+
+    <!-- ===== measured frontier badges ===== -->
+    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="18" Margin="0,8">
+      <TextBlock Text="{Binding LcbFloorText}" FontSize="11" Foreground="#58A6FF" />
+      <TextBlock Text="{Binding CliffSummaryText}" FontSize="11" Foreground="#FFD166" />
+      <TextBlock Text="{Binding CmbeiSummaryText}" FontSize="11" Foreground="#8BD5CA" />
+    </StackPanel>
+
+    <!-- ===== per-model table header ===== -->
+    <Grid Grid.Row="2" ColumnDefinitions="160,110,120,90,*" Margin="0,6,0,4">
+      <TextBlock Grid.Column="0" Text="MODEL" FontSize="10" Foreground="#7FB2FF" />
+      <TextBlock Grid.Column="1" Text="CAPABILITY LCB" FontSize="10" Foreground="#7FB2FF" />
+      <TextBlock Grid.Column="2" Text="EFFECTIVE CLIFF" FontSize="10" Foreground="#7FB2FF" />
+      <TextBlock Grid.Column="3" Text="CMBEI" FontSize="10" Foreground="#7FB2FF" />
+      <TextBlock Grid.Column="4" Text="NOTE" FontSize="10" Foreground="#7FB2FF" />
+    </Grid>
+
+    <!-- ===== per-model table body ===== -->
+    <ScrollViewer Grid.Row="3">
+      <StackPanel Spacing="2">
+        <ItemsControl ItemsSource="{Binding Models}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="ctrl:ModelIsoRow">
+              <Grid ColumnDefinitions="160,110,120,90,*" Margin="0,2">
+                <TextBlock Grid.Column="0" Text="{Binding ModelId}" FontFamily="Monospace" FontSize="11" Foreground="#E6EDF3" />
+                <TextBlock Grid.Column="1" Text="{Binding CapabilityLcbText}" FontFamily="Monospace" FontSize="11" Foreground="#58A6FF" />
+                <TextBlock Grid.Column="2" Text="{Binding EffectiveCliffText}" FontFamily="Monospace" FontSize="11" Foreground="#FFD166" />
+                <TextBlock Grid.Column="3" Text="{Binding CmbeiText}" FontFamily="Monospace" FontSize="11" Foreground="#8BD5CA" />
+                <TextBlock Grid.Column="4" Text="{Binding StatusNote}" FontFamily="Monospace" FontSize="11" Foreground="#8B949E"
+                           TextTrimming="CharacterEllipsis" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="{Binding ModelsEmptyText}" FontSize="11" Foreground="#E3B341" Margin="0,6" />
+      </StackPanel>
+    </ScrollViewer>
+
+    <TextBlock Grid.Row="4" Text="{Binding SourceChip}" FontSize="10" Foreground="#8B949E" Margin="0,8,0,0" />
+
+  </Grid>
+</UserControl>

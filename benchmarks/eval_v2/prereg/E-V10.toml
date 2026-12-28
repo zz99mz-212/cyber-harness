@@ -1,0 +1,18 @@
+# Plan 38 canonical prereg for E-V10 (EXP-28).
+# fixture_sha256 is typed NODATA:fixture-absent until a real corpus is sealed.
+experiment_id = "E-V10"
+plan16_id = "EXP-28"
+hypothesis = "Provider parity, five traps and LIDAR drift under opt-in probes"
+primary_metric = "leak_or_trap_count"
+direction = "lower_is_better"
+mde = 0.05
+alpha = 0.05
+power = 0.80
+holm_family = "F5"
+n_tasks = 30
+seeds = [101, 202, 303]
+control_id = "legacy_router"
+fixture_sha256 = "NODATA:fixture-absent"
+grader_sha256 = "92b84399a5e793bbd94ff370fda7a76cf41b22800a802b9feb3412ccad6a5b5b"
+kill_line = "any_trap_missed_or_silent_swap"
+retire_cond = "retire_if_provider_branch_outside_matrix"

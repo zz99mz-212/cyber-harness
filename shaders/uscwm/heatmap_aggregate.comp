@@ -1,0 +1,74 @@
+#version 430
+// ============================================================================
+// shaders/uscwm/heatmap_aggregate.comp - USCWM topology heatmap binning
+// (Plan 31, Wave 13, L13.6).
+//
+// Optional Vulkan compute stage (folded from Paneah's `heatmap_aggregate`).
+// One invocation scatters one sample into a 2-D heat grid. The grid is
+// row-major with a caller-supplied row stride so it can be padded for
+// coalescing; every write is an integer atomic add.
+//
+// Dispatch contract (no pipeline is wired in this lane - NODATA:pipeline-not-
+// wired):
+//   * binding 0: readonly  SSBO HeatSample samples[] (sample_count entries)
+//   * binding 1: readwrite SSBO uint       heat[]    (grid_height*stride)
+//   * binding 2: uniform block Params
+//
+// Bounds / failure discipline:
+//   * gid >= sample_count is a no-op.
+//   * a sample whose cell is outside [0,grid_width) x [0,grid_height) is
+//     dropped, never wrapped or clamped into the grid.
+//   * grid_stride < grid_width is a malformed layout: the dispatch is a no-op
+//     for every sample rather than addressing overlapping rows.
+//   * the row-major index is computed only when it cannot overflow 32 bits.
+//   * the heat buffer is zero-initialised by the dispatcher before dispatch.
+//
+// Determinism: integer arithmetic only. No floating point, no random numbers,
+// no derivatives. Integer atomic adds are commutative, so bin totals are
+// independent of invocation and memory order.
+//
+// hashes.expected discipline
+// --------------------------
+// Verified against shaders/uscwm/hashes.expected (SHA-256 of each SPIR-V
+// module and of each reference dispatch's output buffer) when the optional
+// Vulkan path is enabled. This shader does not write the manifest (it is not
+// part of this lane's owned files). A manifest mismatch is RED and is never
+// silently re-baselined; regeneration is a reviewed act with a fixed
+// compiler version, --target-env vulkan1.2, no debug info and the fixed USCWM
+// fixture.
+// ============================================================================
+
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+struct HeatSample {
+    uvec2 cell;
+    uint  value;
+    uint  pad;
+};
+
+layout(std430, binding = 0) readonly buffer Samples { HeatSample samples[]; };
+layout(std430, binding = 1) buffer Heat { uint heat[]; };
+
+layout(std140, binding = 2) uniform Params {
+    uint sample_count;
+    uint grid_width;
+    uint grid_height;
+    uint grid_stride;
+} params;
+
+void main() {
+    const uint gid = gl_GlobalInvocationID.x;
+    if (gid >= params.sample_count) return; // bounds: sample array
+
+    const HeatSample s = samples[gid];
+    if (s.cell.x >= params.grid_width) return;  // bounds: grid column
+    if (s.cell.y >= params.grid_height) return; // bounds: grid row
+    if (params.grid_stride < params.grid_width) return; // malformed layout
+
+    // grid_stride >= grid_width >= 1 here, so the division is defined.
+    if (s.cell.y > (0xFFFFFFFFu - s.cell.x) / params.grid_stride) {
+        return; // row-major index would overflow 32 bits
+    }
+    const uint index = s.cell.y * params.grid_stride + s.cell.x;
+    atomicAdd(heat[index], s.value);
+}

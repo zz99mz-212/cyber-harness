@@ -1,0 +1,8 @@
+# Negative fixture: AllDifferent members asserted owl:sameAs.
+<urn:ex:ad> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#AllDifferent> .
+<urn:ex:ad> <http://www.w3.org/2002/07/owl#members> <urn:ex:adlist> .
+<urn:ex:adlist> <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> <urn:ex:a> .
+<urn:ex:adlist> <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> <urn:ex:adlist2> .
+<urn:ex:adlist2> <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> <urn:ex:b> .
+<urn:ex:adlist2> <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> <http://www.w3.org/1999/02/22-rdf-syntax-ns#nil> .
+<urn:ex:a> <http://www.w3.org/2002/07/owl#sameAs> <urn:ex:b> .

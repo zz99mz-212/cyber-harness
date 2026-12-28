@@ -1,0 +1,12 @@
+{
+  "cut_wire": "CW_30_08",
+  "red_token": "RED:context:static-token-cap-or-small-window-overflow",
+  "windows": [
+    {"window_tokens": 8192, "reserve_tokens": 1024, "hot_tokens": 1075,
+     "warm_tokens": 358, "scaled_down_for_small": true},
+    {"window_tokens": 4000000, "reserve_tokens": 65536, "hot_tokens": 24000,
+     "warm_tokens": 196723, "scaled_down_for_small": false}
+  ],
+  "banned_static_caps": [512, 2048],
+  "overflow_probe_tokens": 36864
+}

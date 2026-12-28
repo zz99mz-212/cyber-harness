@@ -1,0 +1,251 @@
+{
+  "schema_version": "2.0",
+  "abi_version": 2,
+  "default_excluded_globs": [
+    ".git/**", ".opencode/**", ".opencode/state/cwm/**", ".codex/**",
+    "node_modules/**", "target/**", "build/**", "build_*/**", "dist/**",
+    "vendor/**", "third_party/**", "venv/**", ".venv/**", "env/**",
+    "__pycache__/**", "obj/**", "bin/**"
+  ],
+  "packs": [
+    {
+      "pack_id": "P01:native.cpp23.cmake_make",
+      "rights_policy": "OPERATOR_OWNED",
+      "isolation_flags": ["ENFORCE_SECRET_PREFLIGHT", "DENY_PARENT_DIR_WRITES", "DENY_HOST_BLOCKDEV_WRITE"],
+      "languages": ["cpp", "c", "fortran", "glsl"],
+      "stages": [
+        { "name": "build", "argv": ["make", "-j4"] },
+        { "name": "sanitizer", "argv": ["make", "test-asan"] },
+        { "name": "rt_trap", "argv": ["make", "verify-rt"], "optional_nodata": true },
+        { "name": "shader_val", "argv": ["glslangValidator", "--quiet"], "on_ext": [".comp", ".glsl"] }
+      ],
+      "max_rss_bytes": 4294967296,
+      "max_worktrees": 8,
+      "repo_globs": [
+        "Anvil",
+        "Quasar-V5",
+        "Spectral-Stream-LLM-Engine-",
+        "saguaro_intelligence",
+        "ShopFront-Local-Suite/shopfront-core",
+        "apex-quant-main/native",
+        "apex-quant-main/apexq-hd",
+        "Marlin_HighNoon_Operational_Ai",
+        "Paneah",
+        "Portable-Code-World-Model-Codex",
+        "code-world-model",
+        "cyber-llama",
+        "fluffy-octo-doodle"
+      ]
+    },
+    {
+      "pack_id": "P02:polyglot.cpp23_avalonia.cmake_dotnet",
+      "rights_policy": "OPERATOR_OWNED",
+      "isolation_flags": ["ENFORCE_SECRET_PREFLIGHT", "DENY_PARENT_DIR_WRITES", "REQUIRE_HUMAN_CONSENT"],
+      "languages": ["cpp", "csharp", "axaml"],
+      "stages": [
+        { "name": "native_build", "argv": ["cmake", "--build", "build", "-j4"] },
+        { "name": "native_test", "argv": ["ctest", "--test-dir", "build", "--output-on-failure"] },
+        { "name": "dotnet_test", "argv": ["dotnet", "test", "--no-restore"] },
+        { "name": "binding_manifest", "argv": ["cyber", "ui-audit", "--binding-manifest", "--perf"] }
+      ],
+      "max_rss_bytes": 4294967296,
+      "max_worktrees": 4,
+      "repo_globs": [
+        "cyber-harness",
+        "avalonia_community_mcp/**",
+        "ShopFront-Local-Suite/dotnet"
+      ]
+    },
+    {
+      "pack_id": "P03:polyglot.bun_rust.monorepo",
+      "rights_policy": "OPERATOR_OWNED",
+      "isolation_flags": ["ENFORCE_SECRET_PREFLIGHT", "DENY_PARENT_DIR_WRITES"],
+      "languages": ["rust", "ts", "tsx", "wgsl", "tla"],
+      "stages": [
+        { "name": "cargo_scoped", "argv": ["cargo", "test", "-p", "${AFFECTED_CRATE}"] },
+        { "name": "bun_test", "argv": ["bun", "test"], "when_present": "package.json" },
+        { "name": "doc_drift_gver", "argv": ["scripts/verify/doc_drift_gver.sh"], "optional_nodata": true },
+        { "name": "tla_check", "argv": ["python3", "verification/helios-lifecycle/check.py"], "on_ext": [".tla"] }
+      ],
+      "max_rss_bytes": 4294967296,
+      "max_worktrees": 6,
+      "repo_globs": [
+        "opencode",
+        "opencode-New-Horizons",
+        "Tessera-EHD",
+        "Tessera-Maglev",
+        "grok-cli",
+        "hyperflare-inference",
+        "tessera-pro"
+      ]
+    },
+    {
+      "pack_id": "P04:polyglot.ts_rust_pg.vite_cargo",
+      "rights_policy": "OPERATOR_OWNED",
+      "isolation_flags": ["ENFORCE_SECRET_PREFLIGHT", "DENY_PARENT_DIR_WRITES"],
+      "languages": ["ts", "tsx", "rust", "sql"],
+      "stages": [
+        { "name": "ts_typecheck", "argv": ["npx", "tsc", "-b"] },
+        { "name": "vitest", "argv": ["npx", "vitest", "run"] },
+        { "name": "cargo_test", "argv": ["cargo", "test"], "when_present": "Cargo.toml" }
+      ],
+      "max_rss_bytes": 3221225472,
+      "max_worktrees": 4,
+      "repo_globs": [
+        "Tessera-Code",
+        "Tessera-NX",
+        "visa-fraud-visualizer"
+      ]
+    },
+    {
+      "pack_id": "P05:web.flask_react_islands.make",
+      "rights_policy": "OPERATOR_OWNED",
+      "isolation_flags": ["ENFORCE_SECRET_PREFLIGHT", "DENY_PARENT_DIR_WRITES"],
+      "languages": ["python", "ts", "tsx", "html", "css"],
+      "stages": [
+        { "name": "pytest", "argv": ["pytest", "-q"] },
+        { "name": "frontend_build", "argv": ["npm", "run", "build"], "when_present": "package.json" },
+        { "name": "governance_checks", "argv": ["make", "check"], "when_present": "Makefile" }
+      ],
+      "max_rss_bytes": 2147483648,
+      "max_worktrees": 4,
+      "repo_globs": [
+        "CaTHeX-Production",
+        "FoundryLogik",
+        "brenda-tax",
+        "tgc-main",
+        "ocean-ridge",
+        "versoindustries-webapp",
+        "verso-backend",
+        "verso",
+        "verso-new",
+        "barwranch",
+        "Ajstree",
+        "barw",
+        "maps-scraper",
+        "POS-Inventory",
+        "HighNoon-Language-Framework-Dev"
+      ]
+    },
+    {
+      "pack_id": "P06:python.native_mcp_eval.pyproject",
+      "rights_policy": "OPERATOR_OWNED",
+      "isolation_flags": ["ENFORCE_SECRET_PREFLIGHT", "DENY_PARENT_DIR_WRITES", "DENY_LIVE_NET_ACTUATION"],
+      "languages": ["python", "cpp", "c"],
+      "stages": [
+        { "name": "pytest", "argv": ["pytest", "-q"] },
+        { "name": "anti_slop", "argv": ["cyber", "contracts", "anti-slop", "--root", "${WORKTREE}"] }
+      ],
+      "max_rss_bytes": 3221225472,
+      "max_worktrees": 4,
+      "repo_globs": [
+        "g-worker-training",
+        "harness2",
+        "mcp-libre",
+        "repo-awareness/**",
+        "small_language",
+        "unifi_tools",
+        "versoscale_propietary",
+        "versoscale_worker",
+        "HSMN-Architecture",
+        "HighNoon-Language-Framework",
+        "Saguaro-Independent",
+        "Resume_Skills_Builder",
+        "revenue-engine",
+        "HEIC-Converter-Effortlessly-Convert-HEIC-to-JPG-PNG-or-WEBP",
+        "opencode-go-proxy"
+      ]
+    },
+    {
+      "pack_id": "P07:net.rf_telemetry_python.pytest",
+      "rights_policy": "OPERATOR_OWNED",
+      "isolation_flags": ["REQUIRE_OFFLINE_FIXTURE", "DENY_LIVE_NET_ACTUATION", "ENFORCE_SECRET_PREFLIGHT"],
+      "languages": ["python", "js", "jsx"],
+      "stages": [
+        { "name": "offline_pytest", "argv": ["pytest", "-q", "-m", "not live"] }
+      ],
+      "max_rss_bytes": 2147483648,
+      "max_worktrees": 2,
+      "repo_globs": [
+        "EhD-Thruster-Simulator"
+      ]
+    },
+    {
+      "pack_id": "P08:python.grpc_distributed.proto",
+      "rights_policy": "OPERATOR_OWNED",
+      "isolation_flags": ["ENFORCE_SECRET_PREFLIGHT", "DENY_LIVE_NET_ACTUATION"],
+      "languages": ["python", "proto"],
+      "stages": [
+        { "name": "proto_parity", "argv": ["pytest", "-q"] }
+      ],
+      "max_rss_bytes": 2147483648,
+      "max_worktrees": 2,
+      "repo_globs": [
+        "syntergic_gateway"
+      ]
+    },
+    {
+      "pack_id": "P09:game_firmware.ue5_embedded.ubt_pio",
+      "rights_policy": "OPERATOR_OWNED",
+      "allowed_toolchain_roots": ["/opt/unreal-engine/5.8.2"],
+      "isolation_flags": ["ENFORCE_SECRET_PREFLIGHT", "DENY_PARENT_DIR_WRITES"],
+      "languages": ["cpp", "csharp", "c"],
+      "stages": [
+        { "name": "build", "argv": ["make", "build"] },
+        { "name": "parity_fixtures", "argv": ["make", "test-parity"] }
+      ],
+      "max_rss_bytes": 6442450944,
+      "max_worktrees": 2,
+      "repo_globs": [
+        "4D-pacman",
+        "Lattice-Wake",
+        "TesseraFlight"
+      ]
+    },
+    {
+      "pack_id": "P10:kernel.linux_kmod_dkms.kbuild",
+      "rights_policy": "COPYLEFT_GPL",
+      "allowed_toolchain_roots": ["/lib/modules"],
+      "isolation_flags": ["NO_HOST_INSMOD", "ENFORCE_SECRET_PREFLIGHT", "DENY_PARENT_DIR_WRITES"],
+      "languages": ["c", "sh"],
+      "stages": [
+        { "name": "kbuild_check", "argv": ["make", "C=1", "CF=-D__CHECK_ENDIAN__"] }
+      ],
+      "max_rss_bytes": 2147483648,
+      "max_worktrees": 2,
+      "repo_globs": [
+        "H115-I-Linux",
+        "linux_defrag"
+      ]
+    },
+    {
+      "pack_id": "P11:jvm.maven.java",
+      "rights_policy": "PERMISSIVE_OSS",
+      "isolation_flags": ["ENFORCE_SECRET_PREFLIGHT"],
+      "languages": ["java", "xml"],
+      "stages": [
+        { "name": "maven_test", "argv": ["mvn", "-q", "test"] }
+      ],
+      "max_rss_bytes": 2147483648,
+      "max_worktrees": 2,
+      "repo_globs": [
+        "floreantpos"
+      ]
+    },
+    {
+      "pack_id": "P12:media_spec_webgl.pipeline",
+      "rights_policy": "OPERATOR_OWNED",
+      "isolation_flags": ["ENFORCE_SECRET_PREFLIGHT", "DENY_PARENT_DIR_WRITES"],
+      "languages": ["cpp", "python", "ts", "html", "js", "md"],
+      "stages": [
+        { "name": "verify", "argv": ["pytest", "-q"], "optional_nodata": true }
+      ],
+      "max_rss_bytes": 3221225472,
+      "max_worktrees": 2,
+      "repo_globs": [
+        "Unified-Universe-Theorem",
+        "AutoSurf"
+      ]
+    }
+  ]
+}

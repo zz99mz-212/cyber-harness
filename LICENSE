@@ -1,0 +1,17 @@
+Copyright (c) 2026 the repository owner. All rights reserved.
+
+This repository is publicly viewable and source-available. No public or
+open-source license is granted; all rights remain with the copyright holder.
+
+The copyright holder authorizes study of the published source and clean-room
+transfer of owner-authored material into the cyber-harness project, subject to
+a signed transfer-ledger entry recording: source repository and commit, source
+path, source SHA-256, clearance SHA-256, operator authorization, and an
+independent reviewer plane.
+
+Third-party material (including vendored dependencies and their LICENSE files)
+remains under its own license and is NOT covered by this notice.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.

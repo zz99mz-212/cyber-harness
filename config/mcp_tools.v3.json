@@ -1,0 +1,556 @@
+{
+  "schema_version": "3.0",
+  "tools": [
+    {
+      "name": "harness_fleet_list",
+      "description": "Enumerates all live, reserved, completed, and interrupted subagent lanes from FleetSupervisor SQLite WAL (cures Blind Parent FM01).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "state_filter": { "type": "string", "enum": ["ALL","LIVE","RESERVED","INTERRUPTED","REAPED"], "default": "ALL" },
+          "include_diff_stats": { "type": "boolean", "default": true }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_iso_profile",
+      "description": "Returns calibrated ModelIsoProfile, effective context cliff W_eff(m), DispatchContract preview, and latest L5 CMBEI score.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "provider": { "type": "string" },
+          "model": { "type": "string" },
+          "include_cmbei": { "type": "boolean", "default": true }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_frontier_arena",
+      "description": "Inspects all 12 reopened FrontierArena CPU-native engines (E01-E12), their empirical promotion state (EXP_CANDIDATE/PROD_FRONTIER/MUTATE_NEXT), oracle parity, and matched-control TOST receipts.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "engine_id": { "type": "string", "pattern": "^(ALL|E0[1-9]|E1[0-2])$", "default": "ALL" }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_uscwm_query",
+      "description": "Queries the 9-plane CYBUSC01 Unified Semantic Code World Model (blast radius, Type 1-4 clones, git hotspots, Louvain drift, cache locality, Fusion Hub conflicts, or int8 OnlineHnsw semantic retrieval) with hard <=10K token budget and ProjectionLossReceipt.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["mode", "target"],
+        "properties": {
+          "mode": { "type": "string", "enum": ["blast","clones","coupling","drift","cache","fusion","hnsw","tda"] },
+          "target": { "type": "string", "minLength": 1, "maxLength": 512 },
+          "max_tokens": { "type": "integer", "minimum": 256, "maximum": 10000, "default": 4096 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_ast_crdt_check",
+      "description": "Proves pairwise commutativity (P_A o P_B == P_B o P_A) for a candidate batch of U25 AstPatchOps before MergeQueue admission.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["base_tree_sha256", "ops_json"],
+        "properties": {
+          "base_tree_sha256": { "type": "string", "minLength": 8, "maxLength": 64 },
+          "ops_json": { "type": "string", "minLength": 2, "maxLength": 32768 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_shadow_canary",
+      "description": "Returns live W17/U27 Dual-Daemon Shadow-Canary mirroring parity, divergence count, and prod vs shadow p99/RSS ratios.",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+    },
+    {
+      "name": "harness_immune_audit",
+      "description": "Returns U34 Anti-Goodhart blind-canary catch rate, U29 Anti-Amnesia pinned Merkle root parity, and immune freeze state.",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+    },
+    {
+      "name": "harness_attest_verify",
+      "description": "Verifies a U40 7-SHA Sovereign Release Attestation bundle offline (R19 HMAC-SHA256 / Ed25519).",
+      "inputSchema": {
+        "type": "object",
+        "required": ["bundle_path"],
+        "properties": {
+          "bundle_path": { "type": "string", "minLength": 1, "maxLength": 512 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_plan_audit",
+      "description": "L5 read-only Plan-vs-Code Completion & Gap Auditor over Plan 30, Plan 31, and plans/plans/*.md: reconciles expected files, Makefile/CMake parity, binary staleness, EntropyRatchet built_only_modules, VER-09 cut-wires, anti_slop tautologies, and certify-v1/v2 gates with a SHA-256 receipt.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "plans": { "type": "string", "default": "30,31" },
+          "filter": { "type": "string", "enum": ["all","remaining","partial","failed","done","nodata"], "default": "remaining" },
+          "kind": { "type": "string", "enum": ["all","lane","req","cutwire","gate"], "default": "all" },
+          "exec_probes": { "type": "boolean", "default": false },
+          "include_entropy": { "type": "boolean", "default": true },
+          "include_antislop": { "type": "boolean", "default": true },
+          "max_items": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 200 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_sheaf_report",
+      "description": "Compute the workspace interface sheaf report (dim_h0, dim_h1, euler_verified, SHA-256 receipt).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "repo": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_governor_status",
+      "description": "Read three-timescale HomeostaticGovernor config, freeze cut-wire env, and measurement gate status.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "db": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_provider_matrix",
+      "description": "Read the runtime provider capability matrix from persisted JSON or declarative providers.toml.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "db": { "type": "string" },
+          "config": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_mathlab_canary",
+      "description": "Run frontier planner canary, AVX2 probe, and small replica-exchange tempering parity check.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_bridge_status",
+      "description": "Resolve active Tier-A/B/C llama.cpp bridge capabilities via DlLlamaApi and BridgeExecutor with typed downgrade reasons.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "preferred_tier": { "type": "string", "enum": ["A", "B", "C"], "default": "A" },
+          "model_id": { "type": "string", "maxLength": 256 },
+          "lib_path": { "type": "string", "maxLength": 512 },
+          "server_embeddings": { "type": "boolean", "default": false },
+          "db": { "type": "string", "maxLength": 512 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_bridge_calibrate",
+      "description": "Fit a sealed Orthogonal Procrustes latent bridge (Q* + Plato's Key global scalar s) from paired anchor vectors.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["n_anchors", "dim"],
+        "properties": {
+          "n_anchors": { "type": "integer", "minimum": 16, "maximum": 256 },
+          "dim": { "type": "integer", "minimum": 2, "maximum": 64 },
+          "whiten_ridge": { "type": "number", "minimum": 0.0, "maximum": 100.0, "default": 0.0 },
+          "bridge_id": { "type": "string", "maxLength": 128 },
+          "seed": { "type": "integer", "minimum": 0, "default": 42 },
+          "db": { "type": "string", "maxLength": 512 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_bridge_certify",
+      "description": "Run Producer != Judge bridge certification across all 4 matched controls and 7 kill gates (G1_NORM..G7_ROOFLINE).",
+      "inputSchema": {
+        "type": "object",
+        "required": ["bridge_id", "producer_plane", "judge_plane"],
+        "properties": {
+          "bridge_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "producer_plane": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "judge_plane": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "n_samples": { "type": "integer", "minimum": 1, "maximum": 128, "default": 16 },
+          "db": { "type": "string", "maxLength": 512 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_bridge_verify",
+      "description": "Run Producer != Judge bridge certification across all 4 matched controls and 7 kill gates (G1_NORM..G7_ROOFLINE); optionally persists a chained bridge_eval_receipts row when db is provided (shares the cyber bridge verify backend).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "bridge_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "producer_plane": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "judge_plane": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "n_samples": { "type": "integer", "minimum": 1, "maximum": 128 },
+          "task_class": { "type": "string", "maxLength": 64 },
+          "bridge_cal_sha256": { "type": "string", "maxLength": 128 },
+          "task_sha256": { "type": "string", "maxLength": 128 },
+          "control_id": { "type": "string", "maxLength": 32 },
+          "input_path": { "type": "string", "maxLength": 512 },
+          "db": { "type": "string", "maxLength": 512 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_bridge_infer",
+      "description": "Run a guarded split read/write bridge inference probe (specialist encoding + physics/math writeback firewall + tier resolve); optionally persists the chained BridgeReceipt row when db is provided (shares the cyber bridge infer backend).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "bridge_id": { "type": "string", "maxLength": 128 },
+          "producer_plane": { "type": "string", "maxLength": 128 },
+          "judge_plane": { "type": "string", "maxLength": 128 },
+          "task_class": { "type": "string", "maxLength": 64 },
+          "bridge_cal_sha256": { "type": "string", "maxLength": 128 },
+          "task_sha256": { "type": "string", "maxLength": 128 },
+          "control_id": { "type": "string", "maxLength": 32 },
+          "input_path": { "type": "string", "maxLength": 512 },
+          "claim_json": { "type": "string", "maxLength": 4096 },
+          "db": { "type": "string", "maxLength": 512 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_bridge_verify_writeback",
+      "description": "Verify specialist physics or math writeback via deterministic conservation/proof firewalls (Producer != Judge).",
+      "inputSchema": {
+        "type": "object",
+        "required": ["domain"],
+        "properties": {
+          "domain": { "type": "string", "enum": ["physics", "math"] },
+          "claim_json": { "type": "string", "maxLength": 4096 },
+          "producer_plane": { "type": "string", "maxLength": 128, "default": "model_leaf" },
+          "target_energy": { "type": "number", "default": 1.0 },
+          "x": { "type": "number", "default": 1.0 },
+          "y": { "type": "number", "default": 0.0 },
+          "enable_projection": { "type": "boolean", "default": true }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_workflow_run",
+      "description": "Execute a canonical Plan 32 workflow (W-01..W-11) through dispatch_workflow and return its sealed WorkflowReceipt.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": { "type": "string", "enum": ["W-01","W-02","W-03","W-04","W-05","W-06","W-07","W-08","W-09","W-10","W-11"] },
+          "prompt": { "type": "string", "maxLength": 2048 },
+          "alpha": { "type": "number", "minimum": 0.001, "maximum": 0.5, "default": 0.05 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_forage_preview",
+      "description": "Run SYNAPSE bi-temporal spreading activation with WTA inhibition followed by budgeted forage_context selection.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["task"],
+        "properties": {
+          "task": { "type": "string", "minLength": 1, "maxLength": 1024 },
+          "budget": { "type": "integer", "minimum": 1, "maximum": 100000, "default": 2048 },
+          "wta_top_k": { "type": "integer", "minimum": 1, "maximum": 32, "default": 4 },
+          "db": { "type": "string", "maxLength": 512 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_belief_query",
+      "description": "Query bi-temporal belief entries from a companion FrontierWalStore (frontier.db).",
+      "inputSchema": {
+        "type": "object",
+        "required": ["subject"],
+        "properties": {
+          "subject": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "db": { "type": "string", "maxLength": 512 },
+          "at_time": { "type": "integer", "minimum": 0, "default": 0 },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 256, "default": 32 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_observation_fetch",
+      "description": "Fetch a masked observation payload by exact chunk_id from a companion FrontierWalStore (frontier.db).",
+      "inputSchema": {
+        "type": "object",
+        "required": ["chunk_id"],
+        "properties": {
+          "chunk_id": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "db": { "type": "string", "maxLength": 512 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_energy_verify",
+      "description": "Run the auditable typed energy-vector verifier loop (run_energy_verifier) with deterministic text checks.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["candidate_text"],
+        "properties": {
+          "candidate_text": { "type": "string", "maxLength": 16384 },
+          "required_token": { "type": "string", "maxLength": 256 },
+          "forbidden_token": { "type": "string", "maxLength": 256 },
+          "max_bytes": { "type": "integer", "minimum": 0, "maximum": 65536, "default": 0 },
+          "verifier_enabled": { "type": "boolean", "default": true }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_clause_repair",
+      "description": "Run clause-level mask repair (run_clause_repair) over a draft using deterministic token verification and receipted spans.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["draft"],
+        "properties": {
+          "draft": { "type": "string", "maxLength": 16384 },
+          "forbidden_token": { "type": "string", "maxLength": 256 },
+          "replacement_token": { "type": "string", "maxLength": 256 },
+          "max_steps": { "type": "integer", "minimum": 1, "maximum": 16, "default": 4 },
+          "enabled": { "type": "boolean", "default": true }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_sheaf_gate",
+      "description": "Evaluate WorkspaceSheaf gate with exact integer dual certificates (cocycle_y, dual_phi) and verify_dual_certificate().",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "repo": { "type": "string", "maxLength": 512 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_temper_solve",
+      "description": "Run classical CPU replica-exchange parallel tempering (temper_run) on a small Ising spin chain and emit its receipt.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "num_spins": { "type": "integer", "minimum": 2, "maximum": 32, "default": 8 },
+          "num_replicas": { "type": "integer", "minimum": 2, "maximum": 16, "default": 4 },
+          "sweeps": { "type": "integer", "minimum": 4, "maximum": 512, "default": 32 },
+          "seed": { "type": "integer", "minimum": 0, "default": 42 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_experiment_validate",
+      "description": "Structurally validate an ExperimentReceipt (matched control, decision rule, preregistration digest, payload SHA-256).",
+      "inputSchema": {
+        "type": "object",
+        "required": ["experiment_id", "baseline_id", "decision_rule"],
+        "properties": {
+          "experiment_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "baseline_id": { "type": "string", "maxLength": 128 },
+          "decision_rule": { "type": "string", "maxLength": 512 },
+          "verdict": { "type": "string", "enum": ["HELD", "KILLED", "REJECTED", "NODATA"], "default": "NODATA" },
+          "evidence_ref": { "type": "string", "maxLength": 256 },
+          "tamper_rule": { "type": "boolean", "default": false }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_route_explain",
+      "description": "Rank candidate models via ModelRouter::rank with structural request sanitization and typed exclusion reasons.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "config": { "type": "string", "maxLength": 512 },
+          "task_class": { "type": "string", "maxLength": 64, "default": "chat" },
+          "context_tokens": { "type": "integer", "minimum": 0, "maximum": 2000000, "default": 1024 },
+          "privacy_strict": { "type": "boolean", "default": false },
+          "require_zdr": { "type": "boolean", "default": false }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_mathlab_trial",
+      "description": "Execute a real Plan 37 MathLab trial (DM-VNE, SB, LORENTZ, or PLANNER) on CPU with AVX2/scalar metadata.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["algo"],
+        "properties": {
+          "algo": { "type": "string", "enum": ["DM-VNE", "SB", "LORENTZ", "PLANNER"] },
+          "size": { "type": "integer", "minimum": 2, "maximum": 64, "default": 8 },
+          "seed": { "type": "integer", "minimum": 0, "default": 42 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_validate_status",
+      "description": "Run coverage_stop five-state stop rule and SplitConformalV1 Q32.32 calibration status check.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "alpha_num": { "type": "integer", "minimum": 1, "maximum": 50, "default": 1 },
+          "alpha_den": { "type": "integer", "minimum": 2, "maximum": 100, "default": 10 },
+          "u_class_open": { "type": "boolean", "default": false },
+          "probes_per_class": { "type": "integer", "minimum": 0, "maximum": 1000, "default": 10 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_runtime_tune",
+      "description": "Probe local GPU/RAM/CPU hardware, solve a VRAM-bounded llama.cpp/LM Studio load profile, or adapt an existing profile from telemetry feedback with Plan 36 Q4_K_M KV-cache guard.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": { "type": "string", "enum": ["probe", "solve", "adapt"], "default": "probe" },
+          "model": { "type": "string", "maxLength": 256 },
+          "arch": { "type": "string", "maxLength": 64 },
+          "weights_gb": { "type": "number", "minimum": 0.0, "maximum": 1024.0 },
+          "max_ctx": { "type": "integer", "minimum": 256, "maximum": 2097152 },
+          "workload": { "type": "string", "enum": ["chat_fast", "long_context", "batch_parallel", "reasoning", "reasoning_deep", "verify", "verification"], "default": "chat_fast" },
+          "kv_cache_type": { "type": "string", "enum": ["q8_0", "f16", "q4_k_m"], "default": "q8_0" },
+          "truncated": { "type": "boolean", "default": false },
+          "oom": { "type": "boolean", "default": false },
+          "rate_limited": { "type": "boolean", "default": false }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_reason_query",
+      "description": "Execute clean-room deterministic reasoning (deduce, abduct, discover, disparate-bridge, or syntergic field/holonomy probe) using the 129-relation ontology and 26 discovery engines.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["mode"],
+        "properties": {
+          "mode": { "type": "string", "enum": ["deduce", "abduct", "discover", "disparate-bridge", "syntergic"] },
+          "query": { "type": "string", "maxLength": 2048 },
+          "input_text": { "type": "string", "maxLength": 16384 },
+          "source_domain": { "type": "string", "maxLength": 128 },
+          "target_domain": { "type": "string", "maxLength": 128 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_recursive_decompose",
+      "description": "Run bounded recursive fractal sheaf decomposition (zero silent truncation) or recursive latent settlement with depth=0 matched control and SHA-256 receipt.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "mode": { "type": "string", "enum": ["sheaf-decompose", "latent-settle"], "default": "sheaf-decompose" },
+          "query": { "type": "string", "maxLength": 1024 },
+          "max_depth": { "type": "integer", "minimum": 0, "maximum": 6, "default": 3 },
+          "max_nodes": { "type": "integer", "minimum": 1, "maximum": 256, "default": 64 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_workspace_dispatch_receipt",
+      "description": "Read-only workspace indexer dispatch report: per-kernel AVX2/scalar counters, selected rung, and attested receipt for the E19 indexer kernels.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_concept_miner",
+      "description": "Advisory Plan 20 section 5 cross-repository concept-isomorphism miner: returns >=2-signal proposal candidates only (never promotes), audits promoted=0 through the independent verifier, and verifies candidate digests; invalid or tampered inputs fail closed with typed NODATA/RED.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": { "type": "string", "enum": ["mine", "verify"], "default": "mine" },
+          "source_nodes_json": { "type": "string", "minLength": 2, "maxLength": 65536 },
+          "target_nodes_json": { "type": "string", "minLength": 2, "maxLength": 65536 },
+          "candidate_json": { "type": "string", "minLength": 2, "maxLength": 65536 },
+          "lexical_min": { "type": "number", "minimum": 0.0, "maximum": 2.0, "default": 0.55 },
+          "graph_jaccard_min": { "type": "number", "minimum": 0.0, "maximum": 2.0, "default": 0.5 },
+          "min_signals": { "type": "integer", "minimum": 0, "maximum": 8, "default": 2 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_dag_status",
+      "description": "Read-only Plan 39 GitHarness Turn/Hypothesis DAG status from the frontier WAL (same backend/semantics as `cyber loop dag status --db`): node/root/talker/reasoner counts, tips, nodes, chain and WAL-parent verification. Typed NODATA when db is absent/unreadable or the DAG is invalid.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "db": { "type": "string", "maxLength": 512 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_dag_verify",
+      "description": "Verify the Plan 39 GitHarness Turn/Hypothesis DAG chain and WAL parent ordering in the frontier WAL (same backend/semantics as `cyber loop dag verify --db`); tamper, missing parents or cycles fail closed with typed RED/NODATA.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "db": { "type": "string", "maxLength": 512 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "harness_dag_append",
+      "description": "Append one immutable GitHarness Turn/Hypothesis DAG node to the frontier WAL (same authority/semantics as `cyber loop dag append --db`): parent validation, fork/abort isolation and Producer != Judge merge receipt gate are enforced by the shared WAL backend; typed RED/NODATA on refusal.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["db"],
+        "properties": {
+          "db": { "type": "string", "minLength": 1, "maxLength": 512 },
+          "kind": { "type": "string", "enum": ["root", "turn", "hypothesis", "fork", "merge", "abort"], "default": "turn" },
+          "mode": { "type": "string", "enum": ["talker", "reasoner"], "default": "talker" },
+          "phase": { "type": "string", "minLength": 1, "maxLength": 32, "default": "PH0" },
+          "provenance": { "type": "string", "enum": ["operator", "system", "tool", "untrusted_external", "memory"], "default": "system" },
+          "parents": { "type": "string", "maxLength": 8192 },
+          "payload": { "type": "string", "maxLength": 16384 },
+          "content": { "type": "string", "maxLength": 16384 },
+          "reason": { "type": "string", "maxLength": 4096 },
+          "receipt_sha": { "type": "string", "maxLength": 128 },
+          "receipt_sha256": { "type": "string", "maxLength": 128 },
+          "verdict": { "type": "string", "maxLength": 32 },
+          "producer_plane": { "type": "string", "maxLength": 128 },
+          "judge_plane": { "type": "string", "maxLength": 128 },
+          "belief_diff_sha": { "type": "string", "maxLength": 128 },
+          "belief_diff_sha256": { "type": "string", "maxLength": 128 },
+          "hypothesis_id": { "type": "string", "maxLength": 128 }
+        },
+        "additionalProperties": false
+      }
+    }
+  ]
+}

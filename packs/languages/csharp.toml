@@ -1,0 +1,21 @@
+[language]
+id = "csharp"
+display_name = "C# (.NET 10 NativeAOT / Avalonia 12)"
+extensions = [".cs", ".axaml", ".csproj"]
+ast_parser = "tree-sitter-c-sharp"
+
+[toolchain]
+compiler = "dotnet"
+tfm = "net10.0"
+build_cmd = "dotnet build -c Release /p:TreatWarningsAsErrors=true"
+test_cmd = "dotnet test -c Release"
+publish_aot_cmd = "dotnet publish -c Release -p:PublishAot=true"
+
+[mutation]
+engine = "dotnet-stryker"
+min_kill_rate = 0.85
+
+[hygiene]
+require_implicit_usings_disabled = true
+forbid_tokens = ["System.Net.Http", "HttpClient", "Process.Start(\"python3\""]
+require_zero_warnings = true

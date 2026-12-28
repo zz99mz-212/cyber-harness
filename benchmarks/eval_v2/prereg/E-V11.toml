@@ -1,0 +1,18 @@
+# Plan 38 canonical prereg for E-V11 (EXP-29).
+# fixture_sha256 is typed NODATA:fixture-absent until a real corpus is sealed.
+experiment_id = "E-V11"
+plan16_id = "EXP-29"
+hypothesis = "Partially correlated verifier cascade rho estimation across six planes"
+primary_metric = "rho_ci_width"
+direction = "lower_is_better"
+mde = 0.05
+alpha = 0.05
+power = 0.80
+holm_family = "F4"
+n_tasks = 100
+seeds = [101, 202, 303]
+control_id = "naive_pk_independence"
+fixture_sha256 = "NODATA:fixture-absent"
+grader_sha256 = "7facfe224368bd4f0842fd47a21d738005ab49dff7eca4b26f8fb5e54069ec85"
+kill_line = "independence_claim_without_measured_rho"
+retire_cond = "retire_if_rho_ci_width_gt_0_15"

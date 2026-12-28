@@ -1,0 +1,18 @@
+{
+  "description": "CW_30_11: repo roots on both sides of the ownership boundary. local_repos are operator-owned roots under $HOME/<workspace_subpath>; third_party_subtrees are dependency/VCS subtrees of the first local repo; outside_of_home is a real directory that is not under $HOME. Paths and identifiers only - no repository contents and no secrets. Consumed by tests/test_transfer_ledger.cpp --case operator_owned_and_repo_uid.",
+  "workspace_subpath": "Documents/Github",
+  "local_repos": [
+    "cpt-repo",
+    "cpt-repo/crates/kernel"
+  ],
+  "third_party_subtrees": [
+    "node_modules/left-pad",
+    "vendor/openssl",
+    "third_party/zlib",
+    ".git/modules/upstream",
+    ".nuget/packages"
+  ],
+  "outside_of_home": "outside-thirdparty",
+  "repo_uid_prefix": "repo_",
+  "unknown_repo_uid": "repo_00000000000000000000000000"
+}

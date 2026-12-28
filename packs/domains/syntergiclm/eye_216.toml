@@ -1,0 +1,13 @@
+[eye_matrix]
+id = "syntergiclm-eye-216"
+total_cells = 216
+axes = ["architecture_bet", "hardware_tier", "eval_dimension", "safety_provenance"]
+dimensions = [4, 3, 6, 3]
+tost_mde_required = true
+wilson_lb_confidence = 0.95
+
+[slices]
+architecture_bets = ["BET-UUT-FWHT", "BET-BLOCK-SETTLE", "BET-CACHE-PYRAMID", "BET-SUBDAY-TRAIN"]
+hardware_tiers = ["L1D_32K", "RAM_4G_TARGET", "RAM_8G_CEILING"]
+eval_dimensions = ["perplexity", "throughput_tok_s", "cpb_t", "long_ctx_recall", "forgetting_delta", "avx2_parity"]
+safety_provenance = ["rights_verified", "decontam13_clean", "provenance_attributed"]

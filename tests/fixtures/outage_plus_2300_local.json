@@ -1,0 +1,16 @@
+{
+  "scenario": "cloud outage plus 23:00 local: night sleep zone with no cloud provider",
+  "inputs": {
+    "cloud_ok": false,
+    "local_hour_24": 23,
+    "thermal_lockout": false,
+    "disk_ok": true,
+    "db_ok": true
+  },
+  "expect": {
+    "rung": "Rung3_DeterministicOps",
+    "network_calls": 0,
+    "gpu_calls": 0,
+    "maintenance_tasks_min": 1
+  }
+}

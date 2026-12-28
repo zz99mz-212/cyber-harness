@@ -1,0 +1,19 @@
+[gan_planes]
+id = "syntergiclm-gan-72"
+total_planes = 72
+generator_families = 9
+adversarial_critics = 8
+require_matched_control = true
+forbid_synthetic_shortcut = true
+
+[critic_suites]
+names = [
+    "roofline-honesty",
+    "decontam13-leak",
+    "provenance-audit",
+    "avx2-scalar-parity",
+    "width-preserved-probe",
+    "floquet-forgetting",
+    "ram-ceiling-oom",
+    "cleanroom-40char"
+]

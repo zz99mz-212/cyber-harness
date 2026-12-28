@@ -1,0 +1,10 @@
+{
+  "ceiling_gib": 250,
+  "note": "simulated cache: total 320 GiB > 250 GiB ceiling; the oldest 120 GiB entry must be reclaimed",
+  "entries": [
+    {"path": ".cyber/cache/oldest.bin", "gib": 120, "age_s": 7200},
+    {"path": ".cyber/cache/middle.bin", "gib": 90, "age_s": 3600},
+    {"path": "build/tmp/newest.bin", "gib": 70, "age_s": 600},
+    {"path": ".cyber/tmp/young.bin", "gib": 40, "age_s": 60}
+  ]
+}

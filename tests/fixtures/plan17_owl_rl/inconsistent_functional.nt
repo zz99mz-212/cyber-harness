@@ -1,0 +1,5 @@
+# Negative fixture: prp-fp derives sameAs, eq-diff1 catches differentFrom.
+<urn:ex:account> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#FunctionalProperty> .
+<urn:ex:u> <urn:ex:account> <urn:ex:a1> .
+<urn:ex:u> <urn:ex:account> <urn:ex:a2> .
+<urn:ex:a1> <http://www.w3.org/2002/07/owl#differentFrom> <urn:ex:a2> .

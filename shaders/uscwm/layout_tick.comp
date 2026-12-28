@@ -1,0 +1,140 @@
+#version 430
+// ============================================================================
+// shaders/uscwm/layout_tick.comp - USCWM force-directed layout, one integer tick
+// (Plan 31, Wave 13, L13.6).
+//
+// Optional Vulkan compute stage (folded from Paneah's `layout_tick`). One
+// invocation integrates one node: pairwise repulsion over every node plus
+// spring attraction along its CSR neighbours, then a clamped Euler step.
+// Reads are pure; each invocation writes only its own output node, so there
+// is no cross-invocation race and no atomic needed.
+//
+// Dispatch contract (no pipeline is wired in this lane - NODATA:pipeline-not-
+// wired):
+//   * binding 0: readonly  SSBO LayoutNode nodes_in[]     (node_count)
+//   * binding 1: writeonly SSBO LayoutNode nodes_out[]    (node_count)
+//   * binding 2: readonly  SSBO uint       adj_begin[]    (node_count + 1)
+//   * binding 3: readonly  SSBO uint       adj_target[]   (adjacency_count)
+//   * binding 4: uniform block Params
+//
+// Bounds / failure discipline:
+//   * gid >= node_count is a no-op; a neighbour id >= node_count is skipped.
+//   * adj_begin[i + 1] is read only because the contract sizes adj_begin as
+//     node_count + 1; the end offset is additionally clamped to
+//     adjacency_count.
+//   * positions read from the graph are clamped to +/-65536 before any
+//     arithmetic, so |dx|+|dy| and every product stay inside the documented
+//     envelope even against hostile input buffers.
+//   * gains and damping are clamped in-shader (gain <= 256, damping <= 256);
+//     the shader never trusts the uniform block.
+//   * sat_add() saturates at +/-2^30-1 instead of wrapping.
+//
+// Determinism: integer arithmetic only - fixed integer grid units, no
+// floating point, no random numbers, no derivatives, no order-dependent
+// reductions. Each node sums its neighbours in ascending index order, and
+// each invocation owns its output slot, so the output is bit-identical for
+// identical inputs across runs and implementations.
+//
+// hashes.expected discipline
+// --------------------------
+// Verified against shaders/uscwm/hashes.expected (SHA-256 of each SPIR-V
+// module and of each reference dispatch's output buffer) when the optional
+// Vulkan path is enabled. This shader does not write the manifest (it is not
+// part of this lane's owned files). A mismatch is RED, never a silent
+// re-baseline; regeneration is a reviewed act with a fixed compiler version,
+// --target-env vulkan1.2, no debug info and the fixed USCWM fixture.
+// ============================================================================
+
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+struct LayoutNode {
+    ivec2 pos;    // integer grid position
+    ivec2 vel;    // last applied integer step
+    uint  pinned; // nonzero: never moved
+    uint  pad;
+};
+
+layout(std430, binding = 0) readonly buffer NodesIn { LayoutNode nodes_in[]; };
+layout(std430, binding = 1) writeonly buffer NodesOut { LayoutNode nodes_out[]; };
+layout(std430, binding = 2) readonly buffer AdjBegin { uint adj_begin[]; };
+layout(std430, binding = 3) readonly buffer AdjTarget { uint adj_target[]; };
+
+layout(std140, binding = 4) uniform Params {
+    uint  node_count;
+    uint  adjacency_count;
+    ivec2 extent;        // clamp box half-extent, <= 65536
+    uint  repulsion_gain; // <= 256
+    uint  spring_gain;    // <= 256
+    uint  damping;       // 0..256
+    uint  max_step;      // <= 4096
+    uint  pad0;
+} params;
+
+// Saturation ceiling: 2^30 - 1. Every accumulator stays far from int wrap,
+// and the checks happen before the add, so no signed overflow occurs.
+const int kSatMax = 0x3FFFFFFF;
+
+int sat_add(int a, int b) {
+    if (b > 0) {
+        if (a > kSatMax - b) return kSatMax;
+    } else if (b < 0) {
+        if (a < -kSatMax - b) return -kSatMax;
+    }
+    return a + b;
+}
+
+// (a * gain) / 256, truncating toward zero (integer division is fully
+// specified; a right shift of a negative signed value is not relied on).
+// Envelope: |a| <= 2^20 and gain <= 256 keeps |a * gain| <= 2^28.
+int mul_gain(int a, uint gain) { return (a * int(gain)) / 256; }
+
+void main() {
+    const uint i = gl_GlobalInvocationID.x;
+    if (i >= params.node_count) return; // bounds: node array
+
+    const LayoutNode self = nodes_in[i];
+    if (self.pinned != 0u) {
+        nodes_out[i] = self;
+        return;
+    }
+
+    const ivec2 pos_cap = ivec2(65536);
+    const ivec2 limit   = clamp(params.extent, ivec2(0), pos_cap);
+    const uint  rep     = min(params.repulsion_gain, 256u);
+    const uint  spring  = min(params.spring_gain, 256u);
+    const uint  damping = min(params.damping, 256u);
+    const int   max_step = int(min(params.max_step, 4096u));
+    const ivec2 self_pos = clamp(self.pos, -pos_cap, pos_cap);
+
+    ivec2 disp = ivec2(0);
+
+    // Pairwise repulsion in ascending index order: deterministic.
+    for (uint j = 0u; j < params.node_count; ++j) {
+        if (j == i) continue;
+        const ivec2 other = clamp(nodes_in[j].pos, -pos_cap, pos_cap);
+        const ivec2 d     = self_pos - other;
+        const int   dist  = max(1, abs(d.x) + abs(d.y)); // never divide by zero
+        disp.x = sat_add(disp.x, (d.x * int(rep)) / dist);
+        disp.y = sat_add(disp.y, (d.y * int(rep)) / dist);
+    }
+
+    // Spring attraction along the CSR neighbour list.
+    const uint begin = adj_begin[i];
+    const uint end   = min(adj_begin[i + 1u], params.adjacency_count);
+    for (uint e = begin; e < end; ++e) {
+        const uint j = adj_target[e];
+        if (j >= params.node_count) continue; // bounds: neighbour id
+        const ivec2 other = clamp(nodes_in[j].pos, -pos_cap, pos_cap);
+        const ivec2 d     = other - self_pos;
+        disp.x = sat_add(disp.x, mul_gain(d.x, spring));
+        disp.y = sat_add(disp.y, mul_gain(d.y, spring));
+    }
+
+    ivec2 step = clamp(disp, ivec2(-max_step), ivec2(max_step));
+    step       = ivec2(mul_gain(step.x, 256u - damping), mul_gain(step.y, 256u - damping));
+
+    LayoutNode out_node = self;
+    out_node.pos        = clamp(self_pos + step, -limit, limit);
+    out_node.vel        = step;
+    nodes_out[i]        = out_node;
+}

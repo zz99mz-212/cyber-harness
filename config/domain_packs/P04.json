@@ -1,0 +1,63 @@
+{
+  "schema_version": "2.0",
+  "pack_id": "P04:polyglot.ts_rust_pg.vite_cargo",
+  "rights_policy": "OPERATOR_OWNED",
+  "isolation_flags": [
+    "ENFORCE_SECRET_PREFLIGHT",
+    "DENY_PARENT_DIR_WRITES"
+  ],
+  "languages": [
+    "ts",
+    "tsx",
+    "rust",
+    "sql"
+  ],
+  "stages": [
+    {
+      "name": "ts_typecheck",
+      "argv": [
+        "npx",
+        "tsc",
+        "-b"
+      ]
+    },
+    {
+      "name": "vitest",
+      "argv": [
+        "npx",
+        "vitest",
+        "run"
+      ]
+    },
+    {
+      "name": "cargo_test",
+      "argv": [
+        "cargo",
+        "test"
+      ],
+      "when_present": "Cargo.toml"
+    }
+  ],
+  "excluded_globs": [
+    ".git/**",
+    ".opencode/**",
+    ".opencode/state/cwm/**",
+    ".codex/**",
+    "node_modules/**",
+    "target/**",
+    "build/**",
+    "build_*/**",
+    "dist/**",
+    "vendor/**",
+    "third_party/**",
+    "venv/**",
+    ".venv/**",
+    "env/**",
+    "__pycache__/**",
+    "obj/**",
+    "bin/**"
+  ],
+  "max_rss_bytes": 3221225472,
+  "max_worktrees": 4,
+  "sha256": "18fc6155d961f2f33cdbac16d6c3a43509b28c62bedccf2d2da6cc0cffc77af4"
+}

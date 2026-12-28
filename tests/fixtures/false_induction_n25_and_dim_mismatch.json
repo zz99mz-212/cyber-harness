@@ -1,0 +1,10 @@
+{
+  "n18": 18,
+  "false_n": 25,
+  "false_claim": "n*n != 25*n holds for every 0 <= n < 25 and fails at n = 25",
+  "dim_mismatch": {
+    "lhs": "E",
+    "rhs": "F",
+    "expected_refusal": "NODATA:dim-mismatch"
+  }
+}

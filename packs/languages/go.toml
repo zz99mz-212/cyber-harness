@@ -1,0 +1,19 @@
+[language]
+id = "go"
+display_name = "Go 1.24+"
+extensions = [".go"]
+ast_parser = "tree-sitter-go"
+
+[toolchain]
+compiler = "go"
+build_cmd = "go build ./..."
+test_cmd = "go test -race ./..."
+lint_cmd = "go vet ./..."
+
+[mutation]
+engine = "go-mutesting"
+min_kill_rate = 0.80
+
+[hygiene]
+require_race_clean = true
+require_zero_warnings = true

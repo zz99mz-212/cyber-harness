@@ -1,0 +1,18 @@
+# Plan 38 canonical prereg for E-V13 (EXP-31).
+# fixture_sha256 is typed NODATA:fixture-absent until a real corpus is sealed.
+experiment_id = "E-V13"
+plan16_id = "EXP-31"
+hypothesis = "Sequential-EDFL anytime-valid stopping with logprob-capable local model"
+primary_metric = "miscoverage_rate"
+direction = "lower_is_better"
+mde = 0.05
+alpha = 0.05
+power = 0.80
+holm_family = "F5"
+n_tasks = 100
+seeds = [101, 202, 303, 404, 505]
+control_id = "fixed_token_cap"
+fixture_sha256 = "NODATA:fixture-absent"
+grader_sha256 = "b16fbee2c4d5a564804da60487db61cfe1c66ff3dae3160e7385da1ae6dcd6dc"
+kill_line = "empirical_miscoverage_gt_delta_or_zero_savings"
+retire_cond = "retire_if_miscoverage_above_delta"

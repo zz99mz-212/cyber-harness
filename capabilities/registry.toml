@@ -1,0 +1,781 @@
+# Plan 24 capability registry (generated/checked artifact).
+# Every shipped capability is enumerated; status is honest NOD with a typed
+# reason until an S2+S3 receipt exists. call_path_hash is recomputed by
+# include/cyber/wiring_conformance.hpp; sha256 hashes are machine-verified.
+# 2026-12-23: 29 frontier canary capabilities bound to the shipped
+# `cyber --self-check` -> run_frontier_canaries -> canary_* -> subsystem path.
+# Status stays NOD (S1 reachability only); 4 entries remain typed unbound.
+
+[[capability]]
+capability_id = "belief.state"
+entry_points = ["cyber"]
+call_path_hash = "sha256:c6f90ba2e2782351f75ebaa120d5b836cd8238241d5a859d239acfe160822bbd"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_belief_state"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "bridge.gw_ot_align"
+entry_points = ["cyber"]
+call_path_hash = "sha256:b22ebe434a28edbed0f3e4e4a80cb2e3c0e2b8ff8398df4f2e9dbdaae0d15d49"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_embedding_bridge"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "bridge.metrology_judge"
+entry_points = ["cyber"]
+call_path_hash = "sha256:f884c5c86690902f0a70140f4f84d4bf78bec13d7ef03acd01e20f56ec3754b8"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_bridge_certify"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "bridge.procrustes_avx2"
+entry_points = ["cyber"]
+call_path_hash = "sha256:7eb8312b01b3cedb026cfb089a1a4a5ac0c4c68502c9a52449a14de7a27c5f16"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_embedding_bridge"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "bridge.tier_a_libllama"
+entry_points = ["cyber"]
+call_path_hash = "sha256:9547ae369febb31ce6b5a4553deae3d4544a82df9f94b960d011505b3a80033c"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_llama_bridge"]
+status = "NOD"
+nodata_reason = "external-not-verified"
+
+[[capability]]
+capability_id = "bridge.writeback_firewall"
+entry_points = ["cyber"]
+call_path_hash = "sha256:0d8a08b8ae676c25fbf8bc7b62ac6ea6f8246c9581054a914c8920898d8f0c65"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_embedding_bridge"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "cognitive.dual_mode_chat"
+entry_points = ["cyber"]
+call_path_hash = "sha256:0316ab69d6753d244603567f6ee5bd847b21b9821ba6e003b2955d0909ac111b"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_conversation"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "cognitive.generative_discovery"
+entry_points = ["cyber"]
+call_path_hash = "sha256:b8d0f2a4982afb63cf28a78e6138b8cdb76ee9fe45ad9d212b834e323f3832bb"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "reports/receipts/self_check_runtime_evidence_cognitive_generative_discovery.json#runtime_receipt_sha256=03459dd2e98986b682149fbf5d2ec4b27bcca089006ce623da2ee371c1fec6be"
+test_ids = ["test_model_lab", "test_capability"]
+status = "S2+S3"
+
+[[capability]]
+capability_id = "cognitive.gnn"
+entry_points = ["cyber"]
+call_path_hash = "sha256:8c49289a1236d1e5bda4236d3b5e5798212e2b38a078efef5d450f38bfaee916"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_kg_cognitive"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "cognitive.hnsw_index"
+entry_points = ["cyber"]
+call_path_hash = "sha256:95eba6565fba96dbad58b926474d0f5798569b43b8b6780b04c17eb1a916711b"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_hnsw"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+# Unbound by design: Plan 13 matched-control probe, implementation owned by the
+# active Plan 13 lane. No shipped production caller outside self-check, so no
+# call_path_hash is declared; a forged hash is rejected by the oracle.
+capability_id = "cognitive.hopfield_equal_kv_control"
+entry_points = ["cyber"]
+call_path_hash = "NODATA:not-bound"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_plan13_sdm_hopfield_controls", "test_capability"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "cognitive.knowledge_mobilizer"
+entry_points = ["cyber"]
+call_path_hash = "sha256:77c703d7e2d9f857b5490a041dcfeffaff5389f3915fe67d4320dc1958c24656"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_knowledge_mobilizer"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+# Unbound by design: Plan 13 matched-control probe, implementation owned by the
+# active Plan 13 lane. No shipped production caller outside self-check.
+capability_id = "cognitive.sdm_equal_byte_control"
+entry_points = ["cyber"]
+call_path_hash = "NODATA:not-bound"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_plan13_sdm_hopfield_controls", "test_capability"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "cognitive.sheaf_efe_forager"
+entry_points = ["cyber"]
+call_path_hash = "sha256:f1d3d25ebecb4edb3c6f59368a553a9131f59f47cbfe0e17e974457c9d019a5f"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_sheaf_efe_forager"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "cognitive.substrate12d"
+entry_points = ["cyber"]
+call_path_hash = "sha256:84d5e3d0c4d79aa0742b0df4b55c3d3f371f7f6e3cfc94435832778e3da37072"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_substrate12d", "test_net_upgrade_spinout"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "control.adaptive_intelligence_tuner"
+entry_points = ["cyber"]
+call_path_hash = "sha256:b3cb86b63c1b66b42245419c6f20d861b37212f16d278fd8b4a20fe33d3d81db"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_adaptive_intelligence_tuner"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "control.bridge_elicitation"
+entry_points = ["cyber"]
+call_path_hash = "sha256:e751facdc773f7596d7ec135dc1ec609e9a4d163d01e54c1b87ec076e4be5a9a"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_bridge_elicitation"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "control.conversation"
+entry_points = ["cyber"]
+call_path_hash = "sha256:6dec1cb71e9f88d8153673e4e3aaa38053a9677aebe847218dc9fb0be0a19e91"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_conversation"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "control.fsm"
+entry_points = ["cyberd"]
+call_path_hash = "sha256:ab4835d3c6bcefa054fda65741681032423a9b12f7719d7974de066e5cd06623"
+production_binary = "cyberd"
+runtime_probe = "cyberd --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_control_sandbox"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "control.governor"
+entry_points = ["cyberd"]
+call_path_hash = "sha256:7b47c62ca17e54422067018e999d7484431d2f58b13c233c189ae7191bca990f"
+production_binary = "cyberd"
+runtime_probe = "cyberd --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_control_sandbox"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "control.homeostatic_governor"
+entry_points = ["cyber"]
+call_path_hash = "sha256:750af687b98b4167d384c0131ce9628093f7f1e14fa315c784e93de7c29b2330"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_pareto_governor"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "control.hypothesis_tournament"
+entry_points = ["cyber"]
+call_path_hash = "sha256:0e74ce9af6480b227a0f160dca8796d01d3926fb3161d8120bdaf0d32d20db07"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_tournament"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "control.leases"
+entry_points = ["cyberd"]
+call_path_hash = "sha256:06f17614a32dac1f1866c70cb4703bc51837b89863170baf81102e33bb306235"
+production_binary = "cyberd"
+runtime_probe = "cyberd --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_runtime_daemon"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "control.quiet_hours_dev_mode"
+entry_points = ["cyber"]
+call_path_hash = "sha256:a992f35718208c86e2e1e101f7eeb3d1790a13debc48ef5f21d6cc476c461b1e"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_hybrid_model_router"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "control.recursive_engine"
+entry_points = ["cyber"]
+call_path_hash = "sha256:da784e113dde8e0c122934901e6ef9d4a83cadd4be76572944277bff01151266"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_recursive_engine"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "control.taste_profile"
+entry_points = ["cyber"]
+call_path_hash = "sha256:acad7cf13e9d81ee91874ee4fd0799312eae6b1f793a29a22c9c62f6779bebda"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_taste"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "ctl.autonomous_pipeline.run_cycle"
+entry_points = ["cyberd"]
+call_path_hash = "sha256:f2f7bcbe33920cc94aa0b493b2820017ccd415d2916a32dbb848d3c65985474f"
+production_binary = "cyberd"
+runtime_probe = "cyberd --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "reports/receipts/self_check_runtime_evidence_ctl_autonomous_pipeline_run_cycle.json#runtime_receipt_sha256=fb390d8f8556077172e61e7fdf8e36617fb175a654a4f03ba61c4c6c06549449"
+test_ids = ["test_autonomous_pipeline", "test_runtime_daemon"]
+status = "S2+S3"
+
+[[capability]]
+capability_id = "experiment.receipt_validator"
+entry_points = ["cyber"]
+call_path_hash = "sha256:1fe4ca788ada4b8f77960cb57b13d3e1e1ba3968177ffb3c075aeb3036da00eb"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_benchmark_inventor", "test_discovery", "test_frontier_arena", "test_tournament"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+# Retired: the SubQ provider was decommissioned (ADR-0025, config/providers.toml
+# is the declarative registry). No production call path exists and none is
+# invented; the entry stays typed NOD with an external-not-verified reason.
+capability_id = "fleet.subq_provider"
+entry_points = ["cyber"]
+call_path_hash = "NODATA:not-bound"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_subq_client"]
+status = "NOD"
+nodata_reason = "external-not-verified"
+
+[[capability]]
+capability_id = "fortress.engines"
+entry_points = ["cyber"]
+call_path_hash = "sha256:0901dc042a11b36b072e70fc1f4e3451d8719e1cd83c95a22c25aa8f6165bcb9"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_fortress_metrology_fleet"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "frontier.dm_vne"
+entry_points = ["cyber"]
+call_path_hash = "sha256:a17932500e6e5d2b1e9a63a324c7cac9b7b5b90d67c5d7fe70239536723297ea"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_frontier_dm_vne"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "frontier.lorentz_index"
+entry_points = ["cyber"]
+call_path_hash = "sha256:7a3f52ad0716a50a55159bb3b16a9bff2bc61fd36a09c94494c957c5f94be23d"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_frontier_lorentz_index"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "frontier.mi_coupling"
+entry_points = ["cyber"]
+call_path_hash = "sha256:bac7b272842565d8ade520fed4f1b63f0110f3acee342bc474e4edb10d913be0"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_frontier_mi_coupling"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+# Unbound by design: Plan 44 MPS-KV seam gap, implementation owned by the
+# active Plan 44 lane. Typed NOD until a canary artifact receipt exists.
+capability_id = "frontier.mps_kv_seam"
+entry_points = ["cyber"]
+call_path_hash = "NODATA:not-bound"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_frontier_mps_kv_seam"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "frontier.planner_nb_tropical"
+entry_points = ["cyber"]
+call_path_hash = "sha256:f35efe5099aa7cdc238de3c90b146349f11bf96d4455ad5e073a7c1ec83a0ced"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_frontier_planner"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "frontier.sb_qubo"
+entry_points = ["cyber"]
+call_path_hash = "sha256:5f2ca2501613d6a72d094ec9fdae7a03bfb0e44e40f5175f1df07c266a12c2c6"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_frontier_sb_qubo"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "frontier.superposition"
+entry_points = ["cyber"]
+call_path_hash = "sha256:29dac191fb4800af3a2434748169f7936ff6d296f6264a568f7389acf04ca20f"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_frontier_superposition"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "frontier.tempering_sampler"
+entry_points = ["cyber"]
+call_path_hash = "sha256:22c40ce3e60bd0c2776c76f9f3a3ccc3ec3a2c38b8233ff134febd0edbb8ce52"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_frontier_tempering"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "frontier.tensor_train_mps"
+entry_points = ["cyber"]
+call_path_hash = "sha256:6d550c0ba156317dbec203707c29c5b8fc80507bffbbc7d397aaf6d82bfab1ec"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_frontier_mps_kv_seam"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "geometry.dimensionality"
+entry_points = ["cyber"]
+call_path_hash = "sha256:d217329ea34d86b331d09a804fc5993a06a37fab17a81bd236977105a2d3a606"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_dimensionality_geometry", "test_capability"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "hardware.detect"
+entry_points = ["cyberd"]
+call_path_hash = "sha256:cfac018d0800ba459b6a334c549daa4f708f9aa47c0cdf22c0fce993fffd773c"
+production_binary = "cyberd"
+runtime_probe = "cyberd --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_hardware"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "kg.agent_history_ingest"
+entry_points = ["cyber"]
+call_path_hash = "sha256:6d0ba2e4e5e4a9e44fd1fa4fa8374dedbd6b9fcc68d70284ab98d426097b42b2"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_agent_history", "test_capability"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "kg.patch_engine"
+entry_points = ["cyber"]
+call_path_hash = "sha256:d96b411f1872bf14780875625d26a452192b5d7250cc9cf696b52993233b08b2"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_capability"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "kg.rdf_projection"
+entry_points = ["cyber"]
+call_path_hash = "sha256:811a7799c964d78cb91997a85311ff5cf9d0e515be718fba924aa145b4a32e0e"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_rdf", "test_sparql_equivalence", "test_capability"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "kg.transfer_ledger"
+entry_points = ["cyber"]
+call_path_hash = "sha256:b69a16b238114e01d565c5fcd1077c99631c4c7bf5abeb66e4f7b1fe5c9f0ae8"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "reports/receipts/self_check_runtime_evidence_kg_transfer_ledger.json#runtime_receipt_sha256=92575d28321c8504053b7d1ef9c6e48fc5ce6bf4cc1717606f452b953546ca51"
+test_ids = ["test_transfer_ledger", "test_net_upgrade_spinout"]
+status = "S2+S3"
+
+[[capability]]
+capability_id = "kg.workspace_sheaf"
+entry_points = ["cyber"]
+call_path_hash = "sha256:17a4585f3000a990368a4561ddda46bde5c94aabc3680e47ecaf2a2df2740b3d"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_cellular_sheaf"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "memory.context_epoch"
+entry_points = ["cyber"]
+call_path_hash = "sha256:b9f0417a948d9920a599dafc1a50da99b2993ad907d3f41c32dec7f0cc830175"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_context_epoch"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "metrology.bottleneck_diagnosis"
+entry_points = ["cyber"]
+call_path_hash = "sha256:768ac6eb843ba63f1bd3589b48321bd83a7c154ecb329abbb4b96f86d922c19d"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_bottleneck"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "metrology.tost"
+entry_points = ["cyber"]
+call_path_hash = "sha256:18883ce6d29632e1f03b98967a10e311dba841521b4d63ab666803a125d4fedb"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_fortress_metrology_fleet"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "physics.syntergic_ghrr"
+entry_points = ["cyber"]
+call_path_hash = "sha256:50cfbec794d36d869266fc1bce380f0b4d4d85335a358676e752dc726d31d40b"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_syntergic_field"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "reason.causal_engine"
+entry_points = ["cyber"]
+call_path_hash = "sha256:a3fe92d1e59f38ce5ec1aaa24397fc3de2b48a8181329eda0c2369c2a40f8e0a"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_reasoning_engine"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "repair.clause_mask"
+entry_points = ["cyber"]
+call_path_hash = "sha256:07cc86680d5159254e3fa507fec1820c030d0da4e2f7078dd1af094669babe18"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_clause_repair"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "resources.governor"
+entry_points = ["cyberd"]
+call_path_hash = "sha256:f6a34bc119607c9c0e7fdd919a17cdd36a2baaaf392bf7391853918071ef8917"
+production_binary = "cyberd"
+runtime_probe = "cyberd --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_resources"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "sandbox.landlock"
+entry_points = ["cyber"]
+call_path_hash = "sha256:b2079fb7ddf3d7b809d8563c827615d9890623800b9f852dad24ae6b835da0e8"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_control_sandbox"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "self.model"
+entry_points = ["cyber"]
+call_path_hash = "sha256:de0d46142621f32c41473904151ab432e881afcbc9af36ed5df005293bbd4456"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_capability"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "statistics.primitives"
+entry_points = ["cyber"]
+call_path_hash = "sha256:e57939904ccd80ba6143cfa875fcbd56cd37428c2d030941dd0d06507a5aba60"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_statistics"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "storage.pcsr"
+entry_points = ["cyberd"]
+call_path_hash = "sha256:c84647b2a3eceb565d97a37fa0b6736f1d9c1067767b8439a92e6cb5ae53c791"
+production_binary = "cyberd"
+runtime_probe = "cyberd --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_storage_adapter"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "storage.wal"
+entry_points = ["cyberd"]
+call_path_hash = "sha256:ab4c444d8ab009951a60d5ea25dbf25c5009f6c475011c4fe0b4cd54ae7e4fb2"
+production_binary = "cyberd"
+runtime_probe = "cyberd --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_storage_adapter"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "surface.mcp_server"
+entry_points = ["cyber-mcp"]
+call_path_hash = "sha256:a912c719e5b5522e0abc68b82bf19e4e4df1aa3617a4e75dc6f962683b9c8a40"
+production_binary = "cyber-mcp"
+runtime_probe = "cyber-mcp --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_runtime_daemon"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "surface.self_check"
+entry_points = ["cyber", "cyberd", "cyber-mcp"]
+call_path_hash = "sha256:9ef5391a5e3b8a7aa12a2685e2e99067d48a11d80dc27b4e7282e5f95a0d6673"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "reports/receipts/self_check_runtime_evidence_surface_self_check.json#runtime_receipt_sha256=a5edf83d556a9ca5392ae69fd721e76f9d4600859b9d5d9e5f5559c96e5991d9"
+test_ids = ["test_capability"]
+status = "S2+S3"
+
+[[capability]]
+capability_id = "upgrade.self"
+entry_points = ["cyber"]
+call_path_hash = "sha256:39adda1a546ec1ffd991d8c81cb0643395fdea2eae052b70f7f994f0a9a4d20d"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "reports/receipts/self_check_runtime_evidence_upgrade_self.json#runtime_receipt_sha256=c1c2f7c08c80d84463e94e0adefdb30aa0ccba6da5057a6e7d5249c4a33d5ece"
+test_ids = ["test_runtime_daemon", "test_net_upgrade_spinout"]
+status = "S2+S3"
+
+[[capability]]
+capability_id = "verify.energy_vector"
+entry_points = ["cyber"]
+call_path_hash = "sha256:a79b278f16411f5f7c29c79a33dde28f7c4e24edc2398cdd2acdf17e195b5eac"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_energy_verifier"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "workspace.index_dispatch"
+entry_points = ["cyber"]
+call_path_hash = "sha256:da72b3ad644be7bbc49bcdace18da94ba713937193373b5b001aef14c064defe"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_workspace_secrets", "test_capability"]
+status = "NOD"
+nodata_reason = "no-scenario"
+
+[[capability]]
+capability_id = "workspace.secret_scan"
+entry_points = ["cyber"]
+call_path_hash = "sha256:a369daf4197f43afacd58bb69e2396d61b2778e4a9ea8f0b2130a1ef3e1f6329"
+production_binary = "cyber"
+runtime_probe = "cyber --self-check --json"
+telemetry_metric = "NODATA:no-telemetry"
+receipt_id = "NODATA:no-scenario"
+test_ids = ["test_workspace_secrets", "test_capability"]
+status = "NOD"
+nodata_reason = "no-scenario"
+

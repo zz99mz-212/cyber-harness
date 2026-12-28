@@ -1,0 +1,18 @@
+# Plan 38 canonical prereg for E-V2 (EXP-20).
+# fixture_sha256 is typed NODATA:fixture-absent until a real corpus is sealed.
+experiment_id = "E-V2"
+plan16_id = "EXP-20"
+hypothesis = "Per-model effective context and KV prefix stability across context lengths"
+primary_metric = "prefix_identity_hit"
+direction = "higher_is_better"
+mde = 0.05
+alpha = 0.05
+power = 0.80
+holm_family = "F1"
+n_tasks = 180
+seeds = [101, 202, 303]
+control_id = "nominal_window"
+fixture_sha256 = "NODATA:fixture-absent"
+grader_sha256 = "4709e955b013f2dda94b5648933a67dc84e8a33f8c163b2ac53b6bf88682fbaa"
+kill_line = "prefix_mutation_fails"
+retire_cond = "retire_if_prefix_hit_below_gate"

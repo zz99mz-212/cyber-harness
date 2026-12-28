@@ -1,0 +1,41 @@
+{
+  "case": "detect_h1_with_gap_witness",
+  "rank_tol": 1e-9,
+  "absurd_rank_tol": 1000000.0,
+  "planted": {
+    "nodes": [
+      {"id": "kernel.shared", "plane": "abi", "dim": 1},
+      {"id": "schema.contract", "plane": "schema", "dim": 1},
+      {"id": "runtime.contract", "plane": "runtime", "dim": 1}
+    ],
+    "edges": [
+      {"label": "abi->schema", "src": "kernel.shared", "dst": "schema.contract",
+       "rows": 1, "cols": 1, "rho_src": [0.0], "rho_dst": [0.0]},
+      {"label": "abi->runtime", "src": "kernel.shared", "dst": "runtime.contract",
+       "rows": 1, "cols": 1, "rho_src": [1.0], "rho_dst": [1.0]}
+    ]
+  },
+  "control": {
+    "nodes": [
+      {"id": "kernel.shared", "plane": "abi", "dim": 1},
+      {"id": "schema.contract", "plane": "schema", "dim": 1},
+      {"id": "runtime.contract", "plane": "runtime", "dim": 1}
+    ],
+    "edges": [
+      {"label": "abi->schema", "src": "kernel.shared", "dst": "schema.contract",
+       "rows": 1, "cols": 1, "rho_src": [1.0], "rho_dst": [1.0]},
+      {"label": "abi->runtime", "src": "kernel.shared", "dst": "runtime.contract",
+       "rows": 1, "cols": 1, "rho_src": [1.0], "rho_dst": [1.0]}
+    ]
+  },
+  "expect": {
+    "min_dim_h1": 1,
+    "control_dim_h1": 0,
+    "witness_contains": [
+      "plane_a=abi",
+      "plane_b=schema",
+      "node_a=kernel.shared",
+      "edge=abi->schema"
+    ]
+  }
+}

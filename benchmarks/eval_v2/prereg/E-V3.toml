@@ -1,0 +1,18 @@
+# Plan 38 canonical prereg for E-V3 (EXP-21).
+# fixture_sha256 is typed NODATA:fixture-absent until a real corpus is sealed.
+experiment_id = "E-V3"
+plan16_id = "EXP-21"
+hypothesis = "Multi-turn retention and masking audit (SHARDED vs FULL) per model"
+primary_metric = "retention_score"
+direction = "higher_is_better"
+mde = 0.05
+alpha = 0.05
+power = 0.80
+holm_family = "F2"
+n_tasks = 50
+seeds = [101, 202, 303]
+control_id = "raw_transcript"
+fixture_sha256 = "NODATA:fixture-absent"
+grader_sha256 = "b332cbcd7beefa04165d2c750dfa2e07e94c60617bca7cba06137dd244c5b514"
+kill_line = "value_mask_below_age_mask_minus_2pp"
+retire_cond = "retire_if_value_mask_loses"

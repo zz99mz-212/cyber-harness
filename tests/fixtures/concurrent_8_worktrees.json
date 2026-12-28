@@ -1,0 +1,16 @@
+{
+  "workers": 8,
+  "tracked_files": 24,
+  "ast_lock_path": "src/control/worktree_sandbox.cpp",
+  "ast_lock_claims": [
+    { "lane": "lane-sig", "mode": "S-SIG", "expect": "granted" },
+    { "lane": "lane-body", "mode": "X-BODY", "expect": "granted" },
+    { "lane": "lane-x", "mode": "X", "expect": "overlap" }
+  ],
+  "source_files": [
+    "src/control/worktree_sandbox.cpp",
+    "src/control/tournament.cpp"
+  ],
+  "forbidden_source_tokens": ["::fork(", "fork()"],
+  "required_source_tokens": ["posix_spawnp"]
+}

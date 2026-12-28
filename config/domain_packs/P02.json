@@ -1,0 +1,74 @@
+{
+  "schema_version": "2.0",
+  "pack_id": "P02:polyglot.cpp23_avalonia.cmake_dotnet",
+  "rights_policy": "OPERATOR_OWNED",
+  "isolation_flags": [
+    "ENFORCE_SECRET_PREFLIGHT",
+    "DENY_PARENT_DIR_WRITES",
+    "REQUIRE_HUMAN_CONSENT"
+  ],
+  "languages": [
+    "cpp",
+    "csharp",
+    "axaml"
+  ],
+  "stages": [
+    {
+      "name": "native_build",
+      "argv": [
+        "cmake",
+        "--build",
+        "build",
+        "-j4"
+      ]
+    },
+    {
+      "name": "native_test",
+      "argv": [
+        "ctest",
+        "--test-dir",
+        "build",
+        "--output-on-failure"
+      ]
+    },
+    {
+      "name": "dotnet_test",
+      "argv": [
+        "dotnet",
+        "test",
+        "--no-restore"
+      ]
+    },
+    {
+      "name": "binding_manifest",
+      "argv": [
+        "cyber",
+        "ui-audit",
+        "--binding-manifest",
+        "--perf"
+      ]
+    }
+  ],
+  "excluded_globs": [
+    ".git/**",
+    ".opencode/**",
+    ".opencode/state/cwm/**",
+    ".codex/**",
+    "node_modules/**",
+    "target/**",
+    "build/**",
+    "build_*/**",
+    "dist/**",
+    "vendor/**",
+    "third_party/**",
+    "venv/**",
+    ".venv/**",
+    "env/**",
+    "__pycache__/**",
+    "obj/**",
+    "bin/**"
+  ],
+  "max_rss_bytes": 4294967296,
+  "max_worktrees": 4,
+  "sha256": "c955f60e6bd3284e0b424e2ab9eba2ddf7cc8a740f7a823f7487d4d481227971"
+}

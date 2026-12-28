@@ -1,0 +1,22 @@
+{
+  "memory_records": [
+    {
+      "role": "assistant",
+      "text": "The p30cwd deployment target is the staging host alpha."
+    }
+  ],
+  "already_answered_question": "Which host is the p30cwd deployment target?",
+  "blocking_questions": [
+    "Should p30cwd rotate the signing key now?",
+    "Should p30cwd drain the staging ring first?",
+    "Should p30cwd checkpoint the WAL before rotation?",
+    "Should p30cwd hold the merge queue during rotation?"
+  ],
+  "complete_card_context": "fork: rotate the signing key\noption: rotate now; low blast radius; 5m\noption: defer one hour; none; 1h\ndefault: defer one hour\ntimeout: defer",
+  "exhausted_context": "exhausted:project_memory\nexhausted:universal_memory",
+  "digest_burst": [
+    "burst alpha: is the staging host drained?",
+    "burst beta: is the WAL checkpointed?",
+    "burst gamma: is the telemetry ring flushed?"
+  ]
+}

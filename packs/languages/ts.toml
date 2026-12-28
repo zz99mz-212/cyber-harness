@@ -1,0 +1,19 @@
+[language]
+id = "ts"
+display_name = "TypeScript (ES2024 Strict)"
+extensions = [".ts", ".tsx", ".mts"]
+ast_parser = "tree-sitter-typescript"
+
+[toolchain]
+compiler = "tsc"
+build_cmd = "npx tsc --noEmit"
+test_cmd = "npm test"
+lint_cmd = "npx eslint ."
+
+[mutation]
+engine = "stryker"
+min_kill_rate = 0.80
+
+[hygiene]
+require_strict_mode = true
+forbid_any_implicit = true

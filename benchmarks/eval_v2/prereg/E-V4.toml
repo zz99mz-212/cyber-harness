@@ -1,0 +1,18 @@
+# Plan 38 canonical prereg for E-V4 (EXP-22).
+# fixture_sha256 is typed NODATA:fixture-absent until a real corpus is sealed.
+experiment_id = "E-V4"
+plan16_id = "EXP-22"
+hypothesis = "Bridge and symmetric-closure 3-4 hop inversion beats no-bridge control"
+primary_metric = "closure_accuracy"
+direction = "higher_is_better"
+mde = 0.05
+alpha = 0.05
+power = 0.80
+holm_family = "F2"
+n_tasks = 60
+seeds = [101, 202, 303]
+control_id = "no_bridge_direct_edge"
+fixture_sha256 = "NODATA:fixture-absent"
+grader_sha256 = "b0d7e6533173a497d2e76910bfb16d9f7de6d9b5651874952566eff130c814c5"
+kill_line = "closure_below_98pct_or_ci_includes_zero"
+retire_cond = "retire_if_bridge_loses_control"

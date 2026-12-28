@@ -1,0 +1,9 @@
+{
+  "host": "simulated-8gib",
+  "total_ram_gib": 8,
+  "rss_mib": 400,
+  "psi_full_avg10": 0.0,
+  "historical_ceiling_mib": 250,
+  "historical_trim_mib": 200,
+  "why": "400 MiB is a normal working set on an 8 GiB host; the historical 250 MiB stop must not kill it"
+}

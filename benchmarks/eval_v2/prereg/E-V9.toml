@@ -1,0 +1,18 @@
+# Plan 38 canonical prereg for E-V9 (EXP-27).
+# fixture_sha256 is typed NODATA:fixture-absent until a real corpus is sealed.
+experiment_id = "E-V9"
+plan16_id = "EXP-27"
+hypothesis = "Plan 34/37 physics and math portfolio with equal-budget controls"
+primary_metric = "kernel_advantage"
+direction = "higher_is_better"
+mde = 0.1
+alpha = 0.05
+power = 0.80
+holm_family = "F5"
+n_tasks = 100
+seeds = [101, 202, 303, 404, 505]
+control_id = "matched_pt_puct"
+fixture_sha256 = "NODATA:fixture-absent"
+grader_sha256 = "589fe835db9c61910f7a85a7721a82b22e925d5bff97575acd400cbdbc318122"
+kill_line = "kernel_fails_control_or_nbts_below_10pct"
+retire_cond = "retire_if_ablation_drop_below_3pct"

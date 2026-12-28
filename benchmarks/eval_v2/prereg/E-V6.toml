@@ -1,0 +1,18 @@
+# Plan 38 canonical prereg for E-V6 (EXP-24).
+# fixture_sha256 is typed NODATA:fixture-absent until a real corpus is sealed.
+experiment_id = "E-V6"
+plan16_id = "EXP-24"
+hypothesis = "Three-timescale governor drills beat frozen constants and unconstrained UCB"
+primary_metric = "settle_improvement"
+direction = "higher_is_better"
+mde = 0.05
+alpha = 0.05
+power = 0.80
+holm_family = "F3"
+n_tasks = 60
+seeds = [101, 202, 303, 404, 505]
+control_id = "frozen_constants"
+fixture_sha256 = "NODATA:fixture-absent"
+grader_sha256 = "5fc9c9cf7f288248e1055e17c285a13b7c9f9a736a32d03aef54ff2e4dbde4a3"
+kill_line = "fails_frozen_settle_or_cutwire"
+retire_cond = "retire_if_clucb_floor_breached"

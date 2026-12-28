@@ -1,0 +1,17 @@
+# tests/lsan.supp - LeakSanitizer suppressions for the ASan+UBSan lane.
+#
+# LAW: like tests/tsan.supp, this file may only name an EXTERNAL library. A
+# harness frame (libcyber_harness, src/, include/, tests/) must never appear
+# here. No suppression entry is needed for harness code: the only observed
+# external leak is in the sibling cyber-llama backend registry below.
+#
+# libggml-vulkan.so.0 / libggml.so.0 (sibling cyber-llama build, loaded by the
+# in-process libllama bridge): when the backend registry initializes, Vulkan
+# device registration allocates retained objects in
+# ggml_backend_vk_reg_get_device() / get_reg() and does not free them before
+# process exit. test_plan05_closure measured 136 + 120 + 33 = 289 bytes in 3
+# allocations with every harness-visible frame below get_reg() in libggml*.so;
+# the same narrow suppression was verified to drop only those 3 allocations
+# (Suppressions used: 3, 289 bytes) while the harness test passed 7/7.
+leak:libggml-vulkan.so.0
+leak:libggml.so.0

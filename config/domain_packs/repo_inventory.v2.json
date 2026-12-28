@@ -1,0 +1,504 @@
+{
+  "schema_version": "2.0",
+  "workspace_root": "/home/mike/Documents/Github",
+  "derivation": "Same rule as `cyber workspace index` (src/adapter/workspace_index.cpp discover_repos): a directory is a repository root when it holds .git/.cyber or a build manifest (CMakeLists.txt, Makefile, Cargo.toml, package.json, pyproject.toml, ...); top-level dot dirs, build*, vendor/third_party and generated/dependency trees are pruned. The count drifts as the workspace changes: R17 measured 71 roots, the W7 audit snapshot said 67, live discovery measured 64 when this inventory was written. Re-run discovery and update this file when the workspace changes.",
+  "repos": [
+    {
+      "root": "4D-pacman"
+    },
+    {
+      "root": "Ajstree"
+    },
+    {
+      "root": "Anvil"
+    },
+    {
+      "root": "AutoSurf"
+    },
+    {
+      "root": "CaTHeX-Production"
+    },
+    {
+      "root": "EhD-Thruster-Simulator"
+    },
+    {
+      "root": "FoundryLogik"
+    },
+    {
+      "root": "H115-I-Linux"
+    },
+    {
+      "root": "HEIC-Converter-Effortlessly-Convert-HEIC-to-JPG-PNG-or-WEBP"
+    },
+    {
+      "root": "HSMN-Architecture"
+    },
+    {
+      "root": "HighNoon-Language-Framework"
+    },
+    {
+      "root": "HighNoon-Language-Framework-Dev"
+    },
+    {
+      "root": "Lattice-Wake"
+    },
+    {
+      "root": "Marlin_HighNoon_Operational_Ai"
+    },
+    {
+      "root": "POS-Inventory"
+    },
+    {
+      "root": "Paneah"
+    },
+    {
+      "root": "Portable-Code-World-Model-Codex"
+    },
+    {
+      "root": "Quasar-V5"
+    },
+    {
+      "root": "Resume_Skills_Builder"
+    },
+    {
+      "root": "Saguaro-Independent"
+    },
+    {
+      "root": "ShopFront-Local-Suite/dotnet",
+      "parent": "ShopFront-Local-Suite"
+    },
+    {
+      "root": "ShopFront-Local-Suite/shopfront-core",
+      "parent": "ShopFront-Local-Suite"
+    },
+    {
+      "root": "Spectral-Stream-LLM-Engine-"
+    },
+    {
+      "root": "Tessera-Code"
+    },
+    {
+      "root": "Tessera-EHD"
+    },
+    {
+      "root": "Tessera-Maglev"
+    },
+    {
+      "root": "Tessera-NX"
+    },
+    {
+      "root": "TesseraFlight"
+    },
+    {
+      "root": "Unified-Universe-Theorem"
+    },
+    {
+      "root": "apex-quant-main/apexq-hd",
+      "parent": "apex-quant-main"
+    },
+    {
+      "root": "apex-quant-main/native",
+      "parent": "apex-quant-main"
+    },
+    {
+      "root": "avalonia_community_mcp/ui-vision",
+      "parent": "avalonia_community_mcp"
+    },
+    {
+      "root": "barw"
+    },
+    {
+      "root": "barwranch"
+    },
+    {
+      "root": "brenda-tax"
+    },
+    {
+      "root": "code-world-model"
+    },
+    {
+      "root": "cyber-harness"
+    },
+    {
+      "root": "cyber-llama"
+    },
+    {
+      "root": "floreantpos"
+    },
+    {
+      "root": "fluffy-octo-doodle"
+    },
+    {
+      "root": "g-worker-training"
+    },
+    {
+      "root": "grok-cli"
+    },
+    {
+      "root": "harness2"
+    },
+    {
+      "root": "hyperflare-inference"
+    },
+    {
+      "root": "linux_defrag"
+    },
+    {
+      "root": "maps-scraper"
+    },
+    {
+      "root": "mcp-libre"
+    },
+    {
+      "root": "ocean-ridge"
+    },
+    {
+      "root": "opencode"
+    },
+    {
+      "root": "opencode-New-Horizons"
+    },
+    {
+      "root": "opencode-go-proxy"
+    },
+    {
+      "root": "repo-awareness/intelligence",
+      "parent": "repo-awareness"
+    },
+    {
+      "root": "revenue-engine"
+    },
+    {
+      "root": "saguaro_intelligence"
+    },
+    {
+      "root": "small_language"
+    },
+    {
+      "root": "syntergic_gateway"
+    },
+    {
+      "root": "tessera-pro"
+    },
+    {
+      "root": "tgc-main"
+    },
+    {
+      "root": "unifi_tools"
+    },
+    {
+      "root": "verso"
+    },
+    {
+      "root": "verso-backend"
+    },
+    {
+      "root": "verso-new"
+    },
+    {
+      "root": "versoindustries-webapp"
+    },
+    {
+      "root": "versoscale_propietary"
+    },
+    {
+      "root": "versoscale_worker"
+    },
+    {
+      "root": "visa-fraud-visualizer"
+    }
+  ],
+  "top_level": [
+    {
+      "name": ".dist-snap",
+      "kind": "pruned",
+      "reason": "dot-directory (workspace pruner skips top-level dot dirs)"
+    },
+    {
+      "name": ".preserve-20261105-170721",
+      "kind": "pruned",
+      "reason": "dot-directory (workspace pruner skips top-level dot dirs)"
+    },
+    {
+      "name": "4D-pacman",
+      "kind": "repo"
+    },
+    {
+      "name": "Ajstree",
+      "kind": "repo"
+    },
+    {
+      "name": "Anvil",
+      "kind": "repo"
+    },
+    {
+      "name": "AutoSurf",
+      "kind": "repo"
+    },
+    {
+      "name": "CaTHeX-Production",
+      "kind": "repo"
+    },
+    {
+      "name": "EhD-Thruster-Simulator",
+      "kind": "repo"
+    },
+    {
+      "name": "FoundryLogik",
+      "kind": "repo"
+    },
+    {
+      "name": "H115-I-Linux",
+      "kind": "repo"
+    },
+    {
+      "name": "HEIC-Converter-Effortlessly-Convert-HEIC-to-JPG-PNG-or-WEBP",
+      "kind": "repo"
+    },
+    {
+      "name": "HSMN-Architecture",
+      "kind": "repo"
+    },
+    {
+      "name": "HighNoon-Language-Framework",
+      "kind": "repo"
+    },
+    {
+      "name": "HighNoon-Language-Framework-Dev",
+      "kind": "repo"
+    },
+    {
+      "name": "Lattice-Wake",
+      "kind": "repo"
+    },
+    {
+      "name": "Marlin_HighNoon_Operational_Ai",
+      "kind": "repo"
+    },
+    {
+      "name": "POS-Inventory",
+      "kind": "repo"
+    },
+    {
+      "name": "Paneah",
+      "kind": "repo"
+    },
+    {
+      "name": "Portable-Code-World-Model-Codex",
+      "kind": "repo"
+    },
+    {
+      "name": "Quasar-V5",
+      "kind": "repo"
+    },
+    {
+      "name": "Resume_Skills_Builder",
+      "kind": "repo"
+    },
+    {
+      "name": "Saguaro-Independent",
+      "kind": "repo"
+    },
+    {
+      "name": "ShopFront-Local-Suite",
+      "kind": "nested-parent"
+    },
+    {
+      "name": "Spectral-Stream-LLM-Engine-",
+      "kind": "repo"
+    },
+    {
+      "name": "Tessera-Code",
+      "kind": "repo"
+    },
+    {
+      "name": "Tessera-EHD",
+      "kind": "repo"
+    },
+    {
+      "name": "Tessera-Maglev",
+      "kind": "repo"
+    },
+    {
+      "name": "Tessera-NX",
+      "kind": "repo"
+    },
+    {
+      "name": "TesseraFlight",
+      "kind": "repo"
+    },
+    {
+      "name": "Unified-Universe-Theorem",
+      "kind": "repo"
+    },
+    {
+      "name": "Web_Dev",
+      "kind": "non-repo",
+      "reason": "no .git/.cyber marker and no build manifest"
+    },
+    {
+      "name": "apex-quant-main",
+      "kind": "nested-parent"
+    },
+    {
+      "name": "avalonia_community_mcp",
+      "kind": "nested-parent"
+    },
+    {
+      "name": "barw",
+      "kind": "repo"
+    },
+    {
+      "name": "barwranch",
+      "kind": "repo"
+    },
+    {
+      "name": "brenda-tax",
+      "kind": "repo"
+    },
+    {
+      "name": "build",
+      "kind": "non-repo",
+      "reason": "generated build tree (top-level pruner skips build*)"
+    },
+    {
+      "name": "code-world-model",
+      "kind": "repo"
+    },
+    {
+      "name": "cyber-harness",
+      "kind": "repo"
+    },
+    {
+      "name": "cyber-llama",
+      "kind": "repo"
+    },
+    {
+      "name": "data",
+      "kind": "non-repo",
+      "reason": "artifact data tree, no repository marker or manifest"
+    },
+    {
+      "name": "floreantpos",
+      "kind": "repo"
+    },
+    {
+      "name": "fluffy-octo-doodle",
+      "kind": "repo"
+    },
+    {
+      "name": "g-worker-training",
+      "kind": "repo"
+    },
+    {
+      "name": "grok-cli",
+      "kind": "repo"
+    },
+    {
+      "name": "harness2",
+      "kind": "repo"
+    },
+    {
+      "name": "hyperflare-inference",
+      "kind": "repo"
+    },
+    {
+      "name": "linux_defrag",
+      "kind": "repo"
+    },
+    {
+      "name": "maps-scraper",
+      "kind": "repo"
+    },
+    {
+      "name": "mcp-libre",
+      "kind": "repo"
+    },
+    {
+      "name": "ocean-ridge",
+      "kind": "repo"
+    },
+    {
+      "name": "opencode",
+      "kind": "repo"
+    },
+    {
+      "name": "opencode-New-Horizons",
+      "kind": "repo"
+    },
+    {
+      "name": "opencode-go-proxy",
+      "kind": "repo"
+    },
+    {
+      "name": "plans",
+      "kind": "non-repo",
+      "reason": "document tree, no repository marker or manifest"
+    },
+    {
+      "name": "receipts",
+      "kind": "non-repo",
+      "reason": "receipt artifact tree, no repository marker or manifest"
+    },
+    {
+      "name": "repo-awareness",
+      "kind": "nested-parent"
+    },
+    {
+      "name": "revenue-engine",
+      "kind": "repo"
+    },
+    {
+      "name": "saguaro_intelligence",
+      "kind": "repo"
+    },
+    {
+      "name": "small_language",
+      "kind": "repo"
+    },
+    {
+      "name": "syntergic_gateway",
+      "kind": "repo"
+    },
+    {
+      "name": "tessera-pro",
+      "kind": "repo"
+    },
+    {
+      "name": "tgc-main",
+      "kind": "repo"
+    },
+    {
+      "name": "unifi_tools",
+      "kind": "repo"
+    },
+    {
+      "name": "verso",
+      "kind": "repo"
+    },
+    {
+      "name": "verso-backend",
+      "kind": "repo"
+    },
+    {
+      "name": "verso-new",
+      "kind": "repo"
+    },
+    {
+      "name": "versoindustries-webapp",
+      "kind": "repo"
+    },
+    {
+      "name": "versoscale_propietary",
+      "kind": "repo"
+    },
+    {
+      "name": "versoscale_worker",
+      "kind": "repo"
+    },
+    {
+      "name": "visa-fraud-visualizer",
+      "kind": "repo"
+    }
+  ]
+}

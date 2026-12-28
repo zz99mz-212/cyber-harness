@@ -1,0 +1,10 @@
+# Plan 30 CW_30_03 negative-control goals.
+# Columns mirror .cyber/goals.v2.tsv: id lane plan target_file flag kind compile_cmd test_cmd bench_cmd
+# goal:fixture-syntax-only   - a compile that measures nothing (-fsyntax-only)
+# goal:fixture-raw-cpp-test  - a test command that runs a raw tests/*.cpp (exit 126)
+# goal:fixture-good-bin      - the documented {BIN} output placeholder
+# goal:fixture-good-path     - a real -o path
+goal:fixture-syntax-only	L5	24	src/core/core.cpp	f	statement	g++ -std=c++23 -fsyntax-only -Iinclude -o {BIN} {SRC}	build/test_core	
+goal:fixture-raw-cpp-test	L5	24	src/core/core.cpp	f	statement	g++ -std=c++23 -O2 -Iinclude -o {BIN} {SRC}	build/test_core tests/test_core.cpp	
+goal:fixture-good-bin	L5	24	src/core/core.cpp	f	statement	g++ -std=c++23 -O2 -Iinclude -o {BIN} {SRC}	build/test_core	
+goal:fixture-good-path	L5	24	src/core/core.cpp	f	statement	g++ -std=c++23 -O2 -Iinclude -o build/test_core {SRC}	build/test_core	

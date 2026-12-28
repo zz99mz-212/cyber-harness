@@ -1,0 +1,11 @@
+{
+  "cut_wire": "CW_30_09",
+  "red_token": "RED:context:volatile-key-prefix-cache-bust",
+  "ticks": 10,
+  "volatile_keys": [
+    "age_ms", "disk_free_gib", "local_hour_24", "active_slots",
+    "daemon_pid", "rss_mib", "gpu_temp_c", "wall_ts_iso"
+  ],
+  "stable_head": "T0 system prefix: you are the cyber harness operator model.\nGoal: keep the local KV prefix warm across telemetry ticks.\nStable tools: harness_status, harness_receipt.\n",
+  "stable_tail": "MAG anchors: [MAG:ctxm] [MAG:fog] [MAG:prefix]\n"
+}

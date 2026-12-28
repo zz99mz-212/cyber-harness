@@ -1,0 +1,18 @@
+# Plan 38 canonical prereg for E-V5 (EXP-23).
+# fixture_sha256 is typed NODATA:fixture-absent until a real corpus is sealed.
+experiment_id = "E-V5"
+plan16_id = "EXP-23"
+hypothesis = "Set-EFE/Sheaf-EFE/Sinkhorn selection beats top-k at equal tokens"
+primary_metric = "raw_js_bits"
+direction = "higher_is_better"
+mde = 0.03
+alpha = 0.05
+power = 0.80
+holm_family = "F2"
+n_tasks = 200
+seeds = [101, 202, 303]
+control_id = "naive_topk"
+fixture_sha256 = "NODATA:fixture-absent"
+grader_sha256 = "1cf91d30999bda996435c7e33405a8efe28d1720af0d1f148a842742dce77b17"
+kill_line = "set_efe_below_3pp_or_sheaf_conflict_below_2pp"
+retire_cond = "retire_if_g_sheaf_loses"

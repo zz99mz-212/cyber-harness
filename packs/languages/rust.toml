@@ -1,0 +1,20 @@
+[language]
+id = "rust"
+display_name = "Rust (2024 Edition)"
+extensions = [".rs"]
+ast_parser = "tree-sitter-rust"
+
+[toolchain]
+compiler = "rustc"
+build_cmd = "cargo build --release"
+test_cmd = "cargo test --all-targets"
+lint_cmd = "cargo clippy --all-targets -- -D warnings"
+format_cmd = "cargo fmt --check"
+
+[mutation]
+engine = "cargo-mutants"
+min_kill_rate = 0.85
+
+[hygiene]
+forbid_unsafe_without_safety_comment = true
+require_zero_warnings = true

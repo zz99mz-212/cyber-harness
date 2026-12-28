@@ -1,0 +1,12 @@
+{
+  "cut_wire": "CW_30_07",
+  "red_token": "RED:lmstudio:multi-resident-model-or-vram-contract",
+  "target_model": "gemma-4-e4b",
+  "loaded_models": ["qwen3.5-4b", "gemma-4-e4b"],
+  "expected_resident": ["gemma-4-e4b"],
+  "prepared_contract": {
+    "vram_slab_ceiling_mib": 7680.0,
+    "mall_hot_ceiling_mib": 24.0,
+    "ctx_vram_reserve_mib": 768.0
+  }
+}

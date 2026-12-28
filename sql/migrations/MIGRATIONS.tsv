@@ -1,0 +1,15 @@
+# sql/migrations/MIGRATIONS.tsv - migration inventory manifest (Plan 30 U12 / SUP-10).
+# Columns (TAB-separated): file  target_db  target_user_version  sha256
+# The sha256 is the only accepted content identity: an applier MUST refuse a
+# file whose digest differs (NODATA:migration-checksum-mismatch:<file>).
+# target_db is the database the file was written for; NODATA means the file
+# names no path and no shipped code pins one. user_version is a PER-DATABASE
+# scalar: these rows are not one forward-only sequence (see README.md).
+agent_ingest_v3.sql	.cyber/project_memory.db	3	bade30e69460fe5196f0ef8d0d2601987a35ac3371f369487c2f67930097701a
+architecture_ledger_v2.sql	.cyber/architecture_ledger.db	2	d254f87932575bbbd709969a0d99dbf373034131c254ccdadb77dc872df67396
+control_v3.sql	build/cyberd_control.db	3	07e0b34c6d0ac39bd3e425fb360cc4935b9f7ac3540815dbcd2adebe62da384d
+fleet_supervisor_v1.sql	build/cyberd_fleet.db	1	c2a93ca24d1af1ededf456da263c66384946b47dc0775aa75605f1453eaac68a
+iso_frontier_skills_v1.sql	.cyber/iso_frontier.db	1	4f39cb22bdc4ae69894055e70f9644cccf5d22e0ceddbb295d178952423fea3b
+trajectory_distill_v1.sql	NODATA:target-db-unspecified	1	ee290d8c571c00d1511ce99b348adaf00c3b62b7926bc320c120e8ec83155a8b
+uscwm_meta_v1.sql	.cyber/uscwm_meta.db	1	bfe2f8f8a2f7797829e7a826072d3efd4921b9eb4f64074d812b84fd7fac9ced
+verifier_calibration_v1.sql	NODATA:target-db-unspecified	1	675d902ecb019c8043f004627501703c364c2f08015992ef6272f19a45701ba6

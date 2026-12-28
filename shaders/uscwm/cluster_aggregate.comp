@@ -1,0 +1,83 @@
+#version 430
+// ============================================================================
+// shaders/uscwm/cluster_aggregate.comp - USCWM graph topology: per-cluster
+// aggregation (Plan 31, Wave 13, L13.6).
+//
+// Optional Vulkan compute stage for live CYBUSC01 topology exploration
+// (folded from Paneah's `cluster_aggregate`). One invocation handles one graph
+// node; cluster bins accumulate count, total weight and the integer centroid
+// in a single pass.
+//
+// Dispatch contract (the C++ dispatcher owns descriptor sets; no pipeline is
+// wired in this lane - NODATA:pipeline-not-wired):
+//   * binding 0: readonly  SSBO NodeAgg    nodes[]     (node_count entries)
+//   * binding 1: readwrite SSBO ClusterBin clusters[]  (cluster_count entries,
+//                                                      zero-initialised before
+//                                                      every dispatch)
+//   * binding 2: uniform block Params
+//
+// Bounds / failure discipline:
+//   * gid >= node_count is a no-op (tail of the last workgroup), never an
+//     out-of-bounds read.
+//   * a node whose cluster id is >= cluster_count is skipped, never clamped
+//     into a valid bin (clamping would silently corrupt the statistics).
+//   * sums wrap modulo 2^32; the dispatcher sizes bins so real workloads do
+//     not overflow (documented contract - wrapping is still deterministic).
+//
+// Determinism: integer arithmetic only. No floating point, no random numbers,
+// no derivatives, no order-dependent reductions beyond integer atomics.
+// Integer addition is commutative, so the output bytes do not depend on
+// invocation order or memory order.
+//
+// hashes.expected discipline
+// --------------------------
+// The optional Vulkan path is verified against a checked-in manifest,
+// shaders/uscwm/hashes.expected, pinning the SHA-256 of each compiled SPIR-V
+// module and of each reference dispatch's output buffer. This shader does not
+// write that manifest (it is not part of this lane's owned files).
+// Regenerating it is a deliberate, reviewed act:
+//   1. compile deterministically (fixed glslangValidator/glslc version,
+//      --target-env vulkan1.2, no debug info, no timestamps);
+//   2. run the reference dispatch over the fixed USCWM fixture;
+//   3. update hashes.expected only together with the review justification.
+// A mismatch means the shader or the fixture changed: it is RED, never a
+// silent re-baseline.
+// ============================================================================
+
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+struct NodeAgg {
+    uint  cluster;
+    uint  weight;
+    ivec2 pos; // integer grid position; never a float
+};
+
+layout(std430, binding = 0) readonly buffer Nodes { NodeAgg nodes[]; };
+
+struct ClusterBin {
+    uint  count;
+    uint  weight_sum;
+    ivec2 pos_sum;
+};
+
+layout(std430, binding = 1) buffer Clusters { ClusterBin clusters[]; };
+
+layout(std140, binding = 2) uniform Params {
+    uint node_count;
+    uint cluster_count;
+    uint pad0;
+    uint pad1;
+} params;
+
+void main() {
+    const uint gid = gl_GlobalInvocationID.x;
+    if (gid >= params.node_count) return; // bounds: node array
+
+    const NodeAgg node = nodes[gid];
+    if (node.cluster >= params.cluster_count) return; // bounds: cluster id
+
+    atomicAdd(clusters[node.cluster].count, 1u);
+    atomicAdd(clusters[node.cluster].weight_sum, node.weight);
+    atomicAdd(clusters[node.cluster].pos_sum.x, node.pos.x);
+    atomicAdd(clusters[node.cluster].pos_sum.y, node.pos.y);
+}

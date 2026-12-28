@@ -1,0 +1,44 @@
+{
+  "schema_version": "2.0",
+  "pack_id": "P11:jvm.maven.java",
+  "rights_policy": "PERMISSIVE_OSS",
+  "isolation_flags": [
+    "ENFORCE_SECRET_PREFLIGHT"
+  ],
+  "languages": [
+    "java",
+    "xml"
+  ],
+  "stages": [
+    {
+      "name": "maven_test",
+      "argv": [
+        "mvn",
+        "-q",
+        "test"
+      ]
+    }
+  ],
+  "excluded_globs": [
+    ".git/**",
+    ".opencode/**",
+    ".opencode/state/cwm/**",
+    ".codex/**",
+    "node_modules/**",
+    "target/**",
+    "build/**",
+    "build_*/**",
+    "dist/**",
+    "vendor/**",
+    "third_party/**",
+    "venv/**",
+    ".venv/**",
+    "env/**",
+    "__pycache__/**",
+    "obj/**",
+    "bin/**"
+  ],
+  "max_rss_bytes": 2147483648,
+  "max_worktrees": 2,
+  "sha256": "2753f799ab0b77e761243c913b9787ef57db3703551bca33f9efc38d4aaf3023"
+}

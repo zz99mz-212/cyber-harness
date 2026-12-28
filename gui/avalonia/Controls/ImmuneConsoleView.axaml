@@ -1,0 +1,64 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="using:CyberMissionControl.Controls"
+             x:Class="CyberMissionControl.Controls.ImmuneConsoleView"
+             x:DataType="ctrl:ImmuneConsoleViewModel"
+             Background="#0B0F14">
+
+  <Design.DataContext>
+    <ctrl:ImmuneConsoleViewModel />
+  </Design.DataContext>
+
+  <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="12">
+
+    <!-- ===== header: certify/immune summary ===== -->
+    <Border Grid.Row="0" Background="#111722" BorderBrush="#243044" BorderThickness="1"
+            CornerRadius="6" Padding="10,8">
+      <StackPanel Spacing="4">
+        <TextBlock Text="IMMUNE CONSOLE" FontWeight="Bold" FontSize="14" Foreground="#E6EDF3" />
+        <TextBlock Text="{Binding Summary}" FontSize="12" Foreground="#00E5A0" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+
+    <!-- ===== measured badges: canary catch / freeze / audit ===== -->
+    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="18" Margin="0,8">
+      <TextBlock Text="{Binding CanaryCatchText}" FontSize="11" Foreground="#58A6FF" />
+      <TextBlock Text="{Binding FreezeStateText}" FontSize="11" Foreground="#FFD166" />
+      <TextBlock Text="{Binding AuditSummaryText}" FontSize="11" Foreground="#8BD5CA" />
+    </StackPanel>
+
+    <!-- ===== gate table header ===== -->
+    <Grid Grid.Row="2" ColumnDefinitions="80,230,150,190,*" Margin="0,6,0,4">
+      <TextBlock Grid.Column="0" Text="GATE" FontSize="10" Foreground="#7FB2FF" />
+      <TextBlock Grid.Column="1" Text="TITLE" FontSize="10" Foreground="#7FB2FF" />
+      <TextBlock Grid.Column="2" Text="STATUS" FontSize="10" Foreground="#7FB2FF" />
+      <TextBlock Grid.Column="3" Text="VALUE" FontSize="10" Foreground="#7FB2FF" />
+      <TextBlock Grid.Column="4" Text="NOTE" FontSize="10" Foreground="#7FB2FF" />
+    </Grid>
+
+    <!-- ===== gate table body ===== -->
+    <ScrollViewer Grid.Row="3">
+      <StackPanel Spacing="2">
+        <ItemsControl ItemsSource="{Binding Rows}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="ctrl:ImmuneGateRow">
+              <Grid ColumnDefinitions="80,230,150,190,*" Margin="0,2">
+                <TextBlock Grid.Column="0" Text="{Binding Id}" FontFamily="Monospace" FontSize="11" Foreground="#E6EDF3" />
+                <TextBlock Grid.Column="1" Text="{Binding Title}" FontFamily="Monospace" FontSize="11" Foreground="#8BD5CA"
+                           TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="2" Text="{Binding Status}" FontFamily="Monospace" FontSize="11" Foreground="#00E5A0" />
+                <TextBlock Grid.Column="3" Text="{Binding ValueText}" FontFamily="Monospace" FontSize="11" Foreground="#58A6FF" />
+                <TextBlock Grid.Column="4" Text="{Binding Note}" FontFamily="Monospace" FontSize="11" Foreground="#8B949E"
+                           TextTrimming="CharacterEllipsis" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="{Binding RowsEmptyText}" FontSize="11" Foreground="#E3B341" Margin="0,6" />
+      </StackPanel>
+    </ScrollViewer>
+
+    <TextBlock Grid.Row="4" Text="{Binding SourceChip}" FontSize="10" Foreground="#8B949E" Margin="0,8,0,0" />
+
+  </Grid>
+</UserControl>

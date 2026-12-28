@@ -1,0 +1,18 @@
+# Plan 38 canonical prereg for E-V8 (EXP-26).
+# fixture_sha256 is typed NODATA:fixture-absent until a real corpus is sealed.
+experiment_id = "E-V8"
+plan16_id = "EXP-26"
+hypothesis = "Dataset classifier contamination and verifier-overfit split audit"
+primary_metric = "classifier_auc"
+direction = "lower_is_better"
+mde = 0.05
+alpha = 0.05
+power = 0.80
+holm_family = "F4"
+n_tasks = 100
+seeds = [101, 202, 303]
+control_id = "random_label_permutation"
+fixture_sha256 = "NODATA:fixture-absent"
+grader_sha256 = "862c43f354b176972ba7d6831c890c95493b959e669651696b411069a1cacfdc"
+kill_line = "auc_gt_0_65_or_leaked_item"
+retire_cond = "retire_if_split_invalidated"

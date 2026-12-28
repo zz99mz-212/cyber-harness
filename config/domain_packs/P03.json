@@ -1,0 +1,74 @@
+{
+  "schema_version": "2.0",
+  "pack_id": "P03:polyglot.bun_rust.monorepo",
+  "rights_policy": "OPERATOR_OWNED",
+  "isolation_flags": [
+    "ENFORCE_SECRET_PREFLIGHT",
+    "DENY_PARENT_DIR_WRITES"
+  ],
+  "languages": [
+    "rust",
+    "ts",
+    "tsx",
+    "wgsl",
+    "tla"
+  ],
+  "stages": [
+    {
+      "name": "cargo_scoped",
+      "argv": [
+        "cargo",
+        "test",
+        "-p",
+        "${AFFECTED_CRATE}"
+      ]
+    },
+    {
+      "name": "bun_test",
+      "argv": [
+        "bun",
+        "test"
+      ],
+      "when_present": "package.json"
+    },
+    {
+      "name": "doc_drift_gver",
+      "argv": [
+        "scripts/verify/doc_drift_gver.sh"
+      ],
+      "optional_nodata": true
+    },
+    {
+      "name": "tla_check",
+      "argv": [
+        "python3",
+        "verification/helios-lifecycle/check.py"
+      ],
+      "on_ext": [
+        ".tla"
+      ]
+    }
+  ],
+  "excluded_globs": [
+    ".git/**",
+    ".opencode/**",
+    ".opencode/state/cwm/**",
+    ".codex/**",
+    "node_modules/**",
+    "target/**",
+    "build/**",
+    "build_*/**",
+    "dist/**",
+    "vendor/**",
+    "third_party/**",
+    "venv/**",
+    ".venv/**",
+    "env/**",
+    "__pycache__/**",
+    "obj/**",
+    "bin/**"
+  ],
+  "max_rss_bytes": 4294967296,
+  "max_worktrees": 6,
+  "sha256": "42c32ddcf87c03234406f31d0d8ec92cbed19d703c1651d55ac3a6e15685140e"
+}

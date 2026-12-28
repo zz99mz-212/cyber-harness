@@ -1,0 +1,56 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- Match the GUI project: audit direct dependencies only (transitive advisories
+         are tracked in the roadmap, not promoted here). -->
+    <NuGetAuditMode>direct</NuGetAuditMode>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <PackageReference Include="coverlet.collector" Version="6.0.0" />
+    <!-- Real Avalonia headless rendering (RenderTargetBitmap through Skia).
+         Deliberately NOT Avalonia.Headless.XUnit: that package is xUnit v3-only
+         and this project is xUnit v2. -->
+    <PackageReference Include="Avalonia.Headless" Version="12.0.4" />
+    <PackageReference Include="Avalonia.Skia" Version="12.0.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The real cockpit under test: MainWindow + MissionControlViewModel +
+         VisionQaRunner. The interop declarations come from this reference too, so
+         NativeInterop.cs must not be compiled a second time here. -->
+    <ProjectReference Include="../CyberMissionControl.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Repo root is a build fact, not a runtime guess: headless tests resolve
+         tokens.v1.json and the workspace paths from it deterministically. -->
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>RepoRoot</_Parameter1>
+      <_Parameter2>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../..'))</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <!-- Optional production hook: when a C++ ABI probe binary is supplied
+       (dotnet build -p:CyberAbiProbe=... [-p:CyberAbiLibDir=...]), emit the
+       canonical manifest next to the test assembly so the JSON cross-check
+       runs instead of reporting NODATA. The build never depends on it. -->
+  <Target Name="EmitAbiManifest" AfterTargets="Build"
+          Condition="'$(CyberAbiProbe)' != '' and Exists('$(CyberAbiProbe)')">
+    <Exec Condition="'$(CyberAbiLibDir)' == ''"
+          Command="&quot;$(CyberAbiProbe)&quot; --emit-manifest=&quot;$(OutDir)abi_manifest.json&quot;" />
+    <Exec Condition="'$(CyberAbiLibDir)' != ''"
+          Command="&quot;$(CyberAbiProbe)&quot; --emit-manifest=&quot;$(OutDir)abi_manifest.json&quot;"
+          EnvironmentVariables="LD_LIBRARY_PATH=$(CyberAbiLibDir)" />
+  </Target>
+
+</Project>

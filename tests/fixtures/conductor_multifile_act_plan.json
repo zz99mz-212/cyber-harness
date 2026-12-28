@@ -1,0 +1,70 @@
+{
+  "worktree": "conductor_act",
+  "context_token_budget": 4096,
+  "act_steps": [
+    {
+      "id": "cn:act:header",
+      "action_kind": "write",
+      "target": "header.h",
+      "payload": "// header: one file of the changeset\n",
+      "depends_on": []
+    },
+    {
+      "id": "cn:act:impl",
+      "action_kind": "write",
+      "target": "impl.cpp",
+      "payload": "// impl: second file of the changeset\n",
+      "depends_on": ["cn:act:header"]
+    },
+    {
+      "id": "cn:act:test",
+      "action_kind": "write",
+      "target": "test.cpp",
+      "payload": "consumed:{DEPS}",
+      "depends_on": ["cn:act:impl"]
+    }
+  ],
+  "mag": {
+    "target_file": "src/multi/header.h",
+    "target_symbol": "root_symbol",
+    "nodes": [
+      {
+        "id": "sym:root",
+        "name": "root_symbol",
+        "kind": "Symbol",
+        "evidence": "NoData",
+        "file": "src/multi/header.h",
+        "symbol": "root_symbol"
+      },
+      {
+        "id": "sym:child",
+        "name": "child_symbol",
+        "kind": "Symbol",
+        "evidence": "NoData",
+        "file": "src/multi/impl.cpp",
+        "symbol": "child_symbol"
+      },
+      {
+        "id": "sym:grandchild",
+        "name": "grandchild_symbol",
+        "kind": "Symbol",
+        "evidence": "Observed",
+        "file": "src/multi/test.cpp",
+        "symbol": "grandchild_symbol"
+      },
+      {
+        "id": "req:hop2",
+        "name": "hop2_requirement",
+        "kind": "Requirement",
+        "evidence": "Reachable",
+        "file": "src/multi/header.h",
+        "symbol": "hop2_requirement"
+      }
+    ],
+    "edges": [
+      { "from": "sym:root", "to": "sym:child", "kind": "DependsOn" },
+      { "from": "sym:child", "to": "sym:grandchild", "kind": "DependsOn" },
+      { "from": "sym:child", "to": "req:hop2", "kind": "Implements" }
+    ]
+  }
+}

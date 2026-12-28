@@ -1,0 +1,49 @@
+[domain]
+id = "syntergiclm"
+display_name = "SyntergicLM Frontier CPU-Native AI R&D Domain Pack"
+version = "2.0.0"
+isolated_from_core = true
+strip_on_commercial_spinout = true
+spinout_strip_tokens = ["SyntergicLM", "small_language", "/home/mike"]
+
+[data_plane]
+storage_root = "/mnt/storage/data"
+approx_corpus_gib = 220
+rights_classes = ["permissive", "local_research", "quarantine"]
+decontam_ngrams = 13
+require_provenance_fields = ["corpus_sha", "tokenizer_sha", "step_count", "wall_time"]
+
+[hardware_budget]
+ram_target_gib = 4
+ram_ceiling_gib = 8
+nvme_tier_gib = 250
+gpu_vram_for_gui_mib = 0
+
+[[architecture_bets]]
+id = "BET-UUT-FWHT"
+description = "Multiplier-free AVX2 FWHT unitary interference mixer + Mobius defect/phasor slots vs dense KV-cache control"
+matched_control_required = true
+
+[[architecture_bets]]
+id = "BET-BLOCK-SETTLE"
+description = "Non-autoregressive block-relaxation settlement decode + local-equilibrium credit vs autoregressive backprop control"
+matched_control_required = true
+width_preserved_probe = true
+
+[[architecture_bets]]
+id = "BET-CACHE-PYRAMID"
+description = "4 GiB target / 8 GiB ceiling RAM + 250 GiB NVMe tiering with IDLE-CORRECT capability-per-byte self-pruning"
+matched_control_required = true
+
+[[architecture_bets]]
+id = "BET-SUBDAY-TRAIN"
+description = "Pure-C++23 AVX2 <24h training loop with Multigrid FAS-AMR curriculum and Time-Crystal Floquet consolidation"
+matched_control_required = true
+forgetting_floor_delta_old = -0.02
+
+[manifests]
+eye_manifest = "eye_216.toml"
+gan_manifest = "gan_72.toml"
+unification_prefix_from = "tiny"
+unification_prefix_to = "syntergic"
+promotion_library = "libsyntergic.so"
