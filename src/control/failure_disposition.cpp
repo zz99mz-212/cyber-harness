@@ -257,7 +257,7 @@ FailureClass classify_failure(std::string_view verdict, std::string_view evidenc
         FailureClass klass;
         std::string_view token;
     };
-    static constexpr std::array<Hint, 45> kHints = {{
+    static constexpr Hint kHints[] = {
         /* authority before rights: a refusal with both words is a denial. */
         {FailureClass::AuthorityDenied, "authority"},
         {FailureClass::AuthorityDenied, "denied"},
@@ -266,15 +266,25 @@ FailureClass classify_failure(std::string_view verdict, std::string_view evidenc
         {FailureClass::AuthorityDenied, "refused"},
         {FailureClass::AuthorityDenied, "firewall"},
         {FailureClass::AuthorityDenied, "forbidden"},
+        {FailureClass::AuthorityDenied, "self-grading"},
+        {FailureClass::AuthorityDenied, "self_grading"},
         {FailureClass::Rights, "rights"},
         {FailureClass::Rights, "quarantine"},
         {FailureClass::Rights, "license"},
         {FailureClass::Rights, "egress"},
+        {FailureClass::Rights, "sandbox_deny"},
+        {FailureClass::Rights, "sandbox-deny"},
+        {FailureClass::Rights, "landlock"},
+        {FailureClass::ControlHeld, "control-gate-held"},
+        {FailureClass::ControlHeld, "control_gate_held"},
         {FailureClass::ControlHeld, "control-held"},
+        {FailureClass::ControlHeld, "control_held"},
         {FailureClass::ControlHeld, "viability"},
         {FailureClass::ControlHeld, "lyapunov"},
         {FailureClass::ControlHeld, "quench"},
         {FailureClass::ControlHeld, "latch"},
+        {FailureClass::ControlHeld, "admission-saturated"},
+        {FailureClass::ControlHeld, "capacity-shed"},
         {FailureClass::BudgetExhausted, "budget"},
         {FailureClass::BudgetExhausted, "exhausted"},
         {FailureClass::BudgetExhausted, "quota"},
@@ -286,6 +296,9 @@ FailureClass classify_failure(std::string_view verdict, std::string_view evidenc
         {FailureClass::Splice, "splice"},
         {FailureClass::Splice, "llguidance"},
         {FailureClass::Splice, "ast-hole"},
+        {FailureClass::Splice, "ast_hole"},
+        {FailureClass::Splice, "invalid_ast"},
+        {FailureClass::Splice, "t4_claim_synth_rejected"},
         {FailureClass::Tost, "tost"},
         {FailureClass::Tost, "non-inferior"},
         {FailureClass::Tost, "underpower"},
@@ -297,6 +310,7 @@ FailureClass classify_failure(std::string_view verdict, std::string_view evidenc
         {FailureClass::Exception, "segfault"},
         {FailureClass::Exception, "crash"},
         {FailureClass::Exception, "timeout"},
+        {FailureClass::Exception, "bad_alloc"},
         /* Explicit typed absences outrank the generic build vocabulary. */
         {FailureClass::MissingData, "absent"},
         {FailureClass::MissingData, "missing"},
@@ -305,13 +319,19 @@ FailureClass classify_failure(std::string_view verdict, std::string_view evidenc
         {FailureClass::MissingData, "not-configured"},
         {FailureClass::MissingData, "unwired"},
         {FailureClass::MissingData, "no-evidence"},
-    }};
+        {FailureClass::MissingData, "no-oracle"},
+        {FailureClass::MissingData, "no-mag"},
+        {FailureClass::MissingData, "not-supplied"},
+        {FailureClass::MissingData, "not-provided"},
+    };
     for (const Hint& h : kHints) {
         if (contains(hay, h.token)) return h.klass;
     }
     if (contains(hay, "-werror") || contains(hay, "asan") ||
         contains(hay, "ubsan") || contains(hay, "compile") ||
-        contains(hay, "build")) {
+        contains(hay, "build") || contains(hay, "undefined reference") ||
+        contains(hay, "link error") || contains(hay, "syntax error") ||
+        contains(hay, "abi")) {
         return FailureClass::Compile;
     }
     if (starts_with(verdict, "NODATA:")) return FailureClass::MissingData;

@@ -1618,6 +1618,21 @@ int main(int argc, char** argv) {
               "an oracle rejection steers to a drivable target");
         check(repair_directive_for_reason("NODATA:something-else").empty(),
               "an unclassified reason yields no directive");
+        const std::string gate = repair_directive_for_reason("RED:CONTROL_GATE_HELD");
+        check(gate.find("transient") != std::string::npos && gate.find("no attempt") != std::string::npos,
+              "a transient control gate steers to non-consuming retry");
+        const std::string rights = repair_directive_for_reason("red:rights_violation");
+        check(rights.find("hard stop") != std::string::npos,
+              "a case-folded rights violation is a hard stop with steering");
+        check(repair_directive_for_reason("RED:receipt-mismatch").find("hard stop") !=
+                  std::string::npos,
+              "an integrity failure is a hard stop with steering");
+        const std::string nodiff = repair_directive_for_reason("NODATA:no-diff patch");
+        check(nodiff.find("narrow the diff") != std::string::npos,
+              "a no-diff refusal steers to a narrower exercised diff");
+        const std::string rss = repair_directive_for_reason("NODATA:rss-unmeasurable");
+        check(rss.find("measurable") != std::string::npos,
+              "an unmeasurable axis steers to making the axis measurable");
     }
 
     /* 2. A retryable splice failure retries the same item. */
@@ -1662,6 +1677,20 @@ int main(int argc, char** argv) {
         check(MetaOrchestrator::failure_class(w.last_reason) ==
                   "T4_CLAIM_SYNTH_REJECTED: INVALID_AST_HOLE_SPLICE",
               "failure_class strips the diagnostic tail");
+        check(MetaOrchestrator::failure_class(
+                  "RED:MUTATION_BELOW_85PCT:rate=0.420000:n=12") ==
+                  "RED:MUTATION_BELOW_85PCT",
+              "failure_class strips volatile key=value diagnostics");
+        WorldState r;
+        r.goals = {goal("g1")};
+        WorkItem rw = item("w1", "g1", WorkState::FailedNodata);
+        rw.attempts = 3;
+        rw.last_reason = "RED:MUTATION_BELOW_85PCT:rate=0.420000:n=12";
+        r.queue = {rw};
+        r.failure_counts["RED:MUTATION_BELOW_85PCT"] = 3;
+        MetaOrchestrator o2;
+        check(o2.step(r).action == MetaAction::Escalate,
+              "varying rate/count does not hide a repeated mutation refusal");
     }
 
     /* 4. A rights denial is never retried. */
@@ -3250,6 +3279,16 @@ int main(int argc, char** argv) {
         check(derive_dial("NODATA:no-diff patch produced no change", 0).dial_action ==
                   "narrow",
               "no-diff dials narrower");
+        check(derive_dial("NODATA:no-oracle:foo", 0).dial_action == "new-oracle",
+              "oracle absence dials a new oracle");
+        const DialDecision gate_dial =
+            derive_dial("RED:CONTROL_GATE_HELD", 0);
+        check(gate_dial.failure_class == "control" && gate_dial.dial_action == "audit",
+              "control gate dials audit, never a blind retry");
+        const DialDecision rights_dial =
+            derive_dial("red:rights_violation", 0);
+        check(rights_dial.failure_class == "rights" && rights_dial.dial_action == "audit",
+              "case-folded rights violation stays in the rights family");
         const DialDecision capped = derive_dial("COMPILE_ERROR: foo", 5, 5);
         check(capped.blocked && capped.round == 6, "cap blocks a spent dial budget");
 

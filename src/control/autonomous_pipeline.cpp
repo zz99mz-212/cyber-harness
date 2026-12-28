@@ -6006,8 +6006,17 @@ SealRepairStep seal_repair_step(cyber::seal::SealAttemptLedger& ledger,
         return step;
     }
 
-    const cyber::seal::SealRepairDirective directive =
+    cyber::seal::SealRepairDirective directive =
         cyber::seal::directive_for_reason(typed_reason, real_definition);
+    /* A repeated refusal is not retried on the same action forever: each
+     * repeat advances the bounded escalation ladder until a new action or an
+     * honest typed STOP (`NODATA:refusal-stuck:...`). */
+    const std::uint32_t prior_same =
+        ledger.count_refusal_signature(directive.refusal_signature);
+    if (prior_same > 0) {
+        directive =
+            cyber::seal::escalate_repeated_refusal(directive, prior_same + 1);
+    }
     step.action = directive.action;
     step.reason = directive.reason_to_record;
     step.detail = directive.detail;

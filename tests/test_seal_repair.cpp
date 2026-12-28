@@ -121,6 +121,18 @@ void test_policy_totality() {
         {"RED:SABOTAGE_BLOCK", true, Stop, true},
         {"RED:RIGHTS_VIOLATION", true, Stop, true},
         {"LANDLOCK_ORACLE_RO_FAILED", true, Stop, true},
+        /* Refusal engine v2: expanded production vocabulary and case-
+         * insensitive classification. */
+        {"NODATA:no-oracle:missing_symbol", true, RetargetSymbol, true},
+        {"NODATA:reference-parameter-unsupported", true, RetargetSymbol, true},
+        {"NODATA:unsupported-return-type", true, RetargetSymbol, true},
+        {"NODATA:line-not-covered", true, RefreshOracle, true},
+        {"NODATA:no-diff patch produced no change", true, NarrowDiff, true},
+        {"COMPILE_ERROR: undefined reference to foo", true, RequestNewSynthesis, true},
+        {"RED:control-gate-held:admission-busy", true, TransportRetry, false},
+        {"NODATA:admission-saturated", true, TransportRetry, false},
+        {"red:rights_violation:case-folded", true, Stop, true},
+        {"RED:receipt-mismatch", true, Stop, true},
     };
     for (const ReasonCase& c : cases) {
         const SealRepairDirective d = directive_for_reason(c.reason, c.real_definition);
@@ -132,6 +144,8 @@ void test_policy_totality() {
               tag + " attempt-consumption matches the table");
         check(d.reason_to_record == c.reason, tag + " records the exact typed reason");
         check(!d.detail.empty(), tag + " carries a bounded explanation");
+        check(!d.failure_class.empty(), tag + " carries a classified family");
+        check(!d.refusal_signature.empty(), tag + " carries a canonical signature");
         check(!has_control_chars(d.reason_to_record), tag + " reason has no control chars");
         check(static_cast<std::uint8_t>(d.action) <
                   static_cast<std::uint8_t>(SealRepairAction::Count),
@@ -214,9 +228,111 @@ void test_no_threshold_field() {
         const SealRepairDirective b =
             directive_for_reason("RED:MUTATION_BELOW_85PCT", real != 0);
         check(a.action == b.action && a.consumes_attempt == b.consumes_attempt &&
-                  a.reason_to_record == b.reason_to_record && a.detail == b.detail,
+                  a.reason_to_record == b.reason_to_record && a.detail == b.detail &&
+                  a.failure_class == b.failure_class &&
+                  a.refusal_signature == b.refusal_signature &&
+                  a.transient == b.transient,
               "the policy is pure");
     }
+}
+
+/* 4b. Refusal engine v2: canonical signatures collapse volatile diagnostics,
+ *     the family classifier is total, and repeats climb a finite ladder to a
+ *     typed stuck STOP instead of burning attempts on the same action. */
+void test_refusal_signature_and_escalation() {
+    check(classify_refusal_reason("NODATA:no-oracle:foo") == "oracle",
+          "no-oracle classifies as oracle");
+    check(classify_refusal_reason("RED:MUTATION_BELOW_85PCT:rate=0.4") == "mutation",
+          "mutation classifies as mutation");
+    check(classify_refusal_reason("RED:rights-vs-sandbox_deny") == "rights",
+          "rights classifies as rights");
+    check(classify_refusal_reason("RED:NEW_FAILURE_CLASS") == "unknown",
+          "unknown refuses to invent a family");
+    check(classify_refusal_reason("") == "unknown", "empty reason is unknown");
+
+    const std::string sig_a =
+        canonical_refusal_signature("RED:MUTATION_BELOW_85PCT:rate=0.420000:n=12");
+    const std::string sig_b =
+        canonical_refusal_signature("RED:MUTATION_BELOW_85PCT:rate=0.550000:n=7");
+    check(sig_a == sig_b, "varying rate/count diagnostic values share one signature");
+    check(sig_a.find("rate=<v>") != std::string::npos,
+          "numeric values are normalized to a typed placeholder: " + sig_a);
+    const std::string tail_a =
+        canonical_refusal_signature("T4_CLAIM_SYNTH_REJECTED: INVALID_AST_HOLE_SPLICE "
+                                    "[hole=1 ttc=0 parity=1]");
+    const std::string tail_b =
+        canonical_refusal_signature("T4_CLAIM_SYNTH_REJECTED: INVALID_AST_HOLE_SPLICE "
+                                    "[hole=9 ttc=4]");
+    check(tail_a == tail_b, "bracketed diagnostic tail does not change the signature");
+    const std::string hex_a =
+        canonical_refusal_signature("NODATA:receipt-absent:deadbeef00ff11aa");
+    const std::string hex_b =
+        canonical_refusal_signature("NODATA:receipt-absent:0123456789abcdef");
+    check(hex_a == hex_b && hex_a.find("<hex>") != std::string::npos,
+          "hex digests normalize to one placeholder: " + hex_a);
+    const std::string huge = canonical_refusal_signature(std::string(1000, 'x'));
+    check(huge.size() <= 192 && contains(huge, "truncated"),
+          "canonical signature is bounded with a typed truncation marker");
+    check(canonical_refusal_signature("") == "empty", "empty signature is typed");
+
+    const SealRepairDirective splice =
+        directive_for_reason("T4_CLAIM_SYNTH_REJECTED: INVALID_AST_HOLE_SPLICE", true);
+    check(splice.action == RepairSplice, "repeat baseline is RepairSplice");
+    const SealRepairDirective once = escalate_repeated_refusal(splice, 1);
+    check(once.action == RepairSplice, "a first occurrence is not escalated");
+    const SealRepairDirective twice = escalate_repeated_refusal(splice, 2);
+    check(twice.action == RequestNewSynthesis && twice.consumes_attempt,
+          "second repeat escalates splice to new synthesis");
+    const SealRepairDirective thrice = escalate_repeated_refusal(splice, 3);
+    check(thrice.action == NarrowDiff, "third repeat narrows the diff");
+    const SealRepairDirective four = escalate_repeated_refusal(splice, 4);
+    check(four.action == RetargetSymbol, "fourth repeat retargets the symbol");
+    const SealRepairDirective five = escalate_repeated_refusal(splice, 5);
+    check(five.action == Stop && five.consumes_attempt && !five.transient,
+          "fifth repeat stops honestly");
+    check(five.reason_to_record.rfind("NODATA:refusal-stuck:", 0) == 0,
+          "stuck STOP carries a typed reason: " + five.reason_to_record);
+    check(contains(five.detail, "stuck:repeat=5"),
+          "stuck detail records the repeat count");
+
+    const SealRepairDirective rights = directive_for_reason("RED:RIGHTS_VIOLATION", true);
+    check(escalate_repeated_refusal(rights, 9).action == Stop,
+          "hard stops are never escalated into a retry");
+    const SealRepairDirective transport =
+        directive_for_reason("NODATA:provider-unavailable", true);
+    const SealRepairDirective transport_twice =
+        escalate_repeated_refusal(transport, 2);
+    check(transport_twice.action == Stop,
+          "repeated transient retries escalate to an honest stop");
+
+    SealAttemptLedger ledger;
+    ledger.max_attempts = 4;
+    check(ledger.record(RequestNewSynthesis,
+                        "RED:MUTATION_BELOW_85PCT:rate=0.420000", false),
+          "first mutation attempt recorded");
+    check(ledger.record(RequestNewSynthesis,
+                        "RED:MUTATION_BELOW_85PCT:rate=0.550000", false),
+          "second mutation attempt recorded");
+    check(ledger.record(TransportRetry, "NODATA:provider-unavailable:busy", false),
+          "transport row recorded");
+    check(ledger.count_refusal_signature(
+              "RED:MUTATION_BELOW_85PCT:rate=0.610000") == 2,
+          "varying diagnostic values count as the same refusal");
+    check(ledger.count_refusal_signature("NODATA:provider-unavailable:busy") == 1,
+          "transient rows carry their own signature count");
+    check(ledger.count_refusal_signature("NODATA:provider-unavailable:other") == 0,
+          "a different target suffix is a distinct signature");
+    check(ledger.count_refusal_signature("RED:never-seen") == 0,
+          "unseen signature counts zero");
+
+    SealAttemptLedger sealed_ledger;
+    sealed_ledger.max_attempts = 2;
+    check(sealed_ledger.record(RequestNewSynthesis, "RED:MUTATION_BELOW_85PCT", false),
+          "pre-seal row recorded");
+    check(sealed_ledger.record(RequestNewSynthesis, "RED:MUTATION_BELOW_85PCT", true),
+          "sealed row recorded");
+    check(sealed_ledger.count_refusal_signature("RED:MUTATION_BELOW_85PCT") == 1,
+          "sealed rows do not count as refusal repeats");
 }
 
 /* 5. The prompt block is bounded by bytes and entries and is sanitized. */
@@ -362,6 +478,7 @@ const NamedTest kTests[] = {
     {"unknown_reason_stops", test_unknown_reason_stops},
     {"transport_retry_does_not_consume_attempt", test_transport_retry_does_not_consume_attempt},
     {"no_threshold_field", test_no_threshold_field},
+    {"refusal_signature_and_escalation", test_refusal_signature_and_escalation},
     {"serialization_bounds", test_serialization_bounds},
     {"survivor_filtering", test_survivor_filtering},
     {"ledger_t1_fail_then_succeed", test_ledger_fail_then_succeed},

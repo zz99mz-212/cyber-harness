@@ -8,9 +8,9 @@ allowlist_growth_threshold 2
 adr_minimum 8
 # Legacy absolute baseline (kept for the schema-2 trend history and
 # non-git roots; the live ratchet is nodata_head).
-nodata_baseline 3835 8040
+nodata_baseline 3840 8047
 # HEAD-relative NODATA baseline; re-record with --update-head-baseline.
-nodata_head f87e120887511568a327e03474feb9b00784be36 3835 8040
+nodata_head ea052222cda6b16891b6a1c43e816cda2fa99286 3840 8047
 # Headers with no src/<name>.cpp: header-only or implemented elsewhere.
 header_only agent_db_adapter
 header_only alloc_guard
@@ -272,7 +272,7 @@ symbol include/cyber/model_iso.hpp 17
 symbol include/cyber/model_iso_profile.hpp 29
 symbol include/cyber/model_lab.hpp 77
 symbol include/cyber/model_learning.hpp 35
-symbol include/cyber/model_router.hpp 53
+symbol include/cyber/model_router.hpp 54
 symbol include/cyber/model_tuning.hpp 44
 symbol include/cyber/multihop_synthesis.hpp 21
 symbol include/cyber/native_gaps.hpp 33
@@ -287,7 +287,7 @@ symbol include/cyber/patch_engine.hpp 18
 symbol include/cyber/phase_scheduler.hpp 26
 symbol include/cyber/physics.hpp 101
 symbol include/cyber/physics_latent/syntergic_field.hpp 67
-symbol include/cyber/pipeline.hpp 163
+symbol include/cyber/pipeline.hpp 168
 symbol include/cyber/pipeline_templates.hpp 22
 symbol include/cyber/plan12_control_primitives.hpp 70
 symbol include/cyber/plan13_base60.hpp 86
@@ -346,7 +346,7 @@ symbol include/cyber/scanner_gate.hpp 27
 symbol include/cyber/science.hpp 85
 symbol include/cyber/seal_metrics.hpp 23
 symbol include/cyber/seal_policy.hpp 29
-symbol include/cyber/seal_repair.hpp 19
+symbol include/cyber/seal_repair.hpp 23
 symbol include/cyber/secret_families.hpp 2
 symbol include/cyber/secret_scan.hpp 10
 symbol include/cyber/self_ideation.hpp 44

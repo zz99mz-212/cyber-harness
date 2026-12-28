@@ -6869,6 +6869,32 @@ void test_seal_repair_loop_decisions() {
               "SealRepair T3: STOP is recorded once, never retried");
     }
 
+    /* T4: repeating the same typed refusal advances the bounded escalation
+     * ladder and ends in a typed stuck STOP instead of replaying the same
+     * repair action until the attempt cap. */
+    {
+        seal::SealAttemptLedger ledger;
+        ledger.max_attempts = 5;
+        cyber::pipeline::SealRepairStep first = cyber::pipeline::seal_repair_step(
+            ledger, "RED:MUTATION_BELOW_85PCT:rate=0.42", true, evidence, false);
+        check(first.action == seal::SealRepairAction::RequestNewSynthesis && first.retry,
+              "SealRepair T4: first refusal requests new synthesis");
+        cyber::pipeline::SealRepairStep second = cyber::pipeline::seal_repair_step(
+            ledger, "RED:MUTATION_BELOW_85PCT:rate=0.51", true, evidence, false);
+        check(second.action == seal::SealRepairAction::NarrowDiff,
+              "SealRepair T4: repeated refusal escalates to narrow diff despite changing rate");
+        cyber::pipeline::SealRepairStep third = cyber::pipeline::seal_repair_step(
+            ledger, "RED:MUTATION_BELOW_85PCT:rate=0.60", true, evidence, false);
+        check(third.action == seal::SealRepairAction::RetargetSymbol,
+              "SealRepair T4: third refusal retargets the symbol");
+        cyber::pipeline::SealRepairStep fourth = cyber::pipeline::seal_repair_step(
+            ledger, "RED:MUTATION_BELOW_85PCT:rate=0.71", true, evidence, false);
+        check(fourth.action == seal::SealRepairAction::Stop && !fourth.retry &&
+                  fourth.recorded && fourth.reason.rfind("NODATA:refusal-stuck:", 0) == 0,
+              "SealRepair T4: repeated refusal stops with typed stuck reason [" +
+                  fourth.reason + "]");
+    }
+
     /* The evidence builder keeps only real survivors and counts the excluded
      * ones; the prompt filter drops unkillable rows. */
     {

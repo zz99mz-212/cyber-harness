@@ -276,3 +276,4 @@ If a dependency is missing locally, the fitness gate reports
 | 0050 | `cyber-llama` multi-hop full-weight inference, mobilization, verifier-gated reasoning, and rights-gated workspace harvest | Accepted (Plan 48 on disk + sibling prototypes observed; unregistered/unbuilt, live receipts `TARGET`) |
 | 0051 | `cyber-llama` native reasoning engine, dynamic model support, and resource/scheduler control | Accepted (Plan 49 on disk + sibling prototypes observed; unregistered/unbuilt, live receipts `TARGET`) |
 | 0052 | Adaptive spectral–tensor residual KV compression (STR-KV) | Accepted (Plan 50 on disk + existing KV/MPS/quant/geometry/planner primitives observed; `str_kv` codec unbuilt, live receipts `TARGET`) |
+| 0053 | Unified refusal engine, canonical signatures, and bounded repeat escalation | Accepted (implementation + unit regressions observed; live sealed-cycle receipts `TARGET`) |

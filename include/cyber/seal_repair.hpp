@@ -66,7 +66,36 @@ struct SealRepairDirective {
     std::string      reason_to_record;
     bool             consumes_attempt = true;
     std::string      detail;
+    /* Classified refusal family (compile|splice|oracle|mutation|tost|rights|
+     * integrity|authority|control|budget|transport|no-diff|exception|unknown).
+     * The action still carries the authority; this lets callers derive a
+     * stable family from the same classification without re-parsing. */
+    std::string      failure_class;
+    /* Canonical, bounded repeat key: diagnostic tails, hashes and numeric
+     * values are normalized so the same refusal is detectable across attempts
+     * even when its log line varies. */
+    std::string      refusal_signature;
+    /* True only when the action is a no-attempt transient retry. */
+    bool             transient = false;
 };
+
+/* Canonical repeat key for any typed refusal reason. Deterministic, bounded,
+ * locale-independent; preserves the leading vocabulary so distinct refusal
+ * classes never collide while normalizing volatile line numbers, rates,
+ * timestamps and hex digests. */
+std::string canonical_refusal_signature(std::string_view reason);
+
+/* Deterministic refusal family for a typed reason. Never invents a class:
+ * an unrecognized reason is "unknown" (which maps to a typed STOP). */
+std::string classify_refusal_reason(std::string_view reason);
+
+/* Escalation for a refusal seen `repeat_count` times (including the current
+ * attempt). Repeating a repair action cannot be the whole policy: each repeat
+ * advances one rung along a deterministic finite ladder until it either
+ * reaches a different action or an honest STOP carrying a typed
+ * `NODATA:refusal-stuck:<signature>` record. Hard STOPs are never changed. */
+SealRepairDirective escalate_repeated_refusal(const SealRepairDirective& directive,
+                                              std::uint32_t repeat_count);
 
 /* Fixed policy table (see DESIGN W25-SEALDESIGN 3.3):
  *
@@ -205,6 +234,9 @@ struct SealAttemptLedger {
 
     /* Attempts still recordable (0 when exhausted). */
     std::uint32_t remaining() const noexcept;
+
+    /* Rows already recorded with the same canonical refusal signature. */
+    std::uint32_t count_refusal_signature(std::string_view signature) const noexcept;
 
     const SealAttemptRecord* last() const noexcept;
 };

@@ -20288,6 +20288,8 @@ include/cyber/meta_orchestrator.hpp	var	cyber::meta::MetaDecision::follow_up	std
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::MetaDecision::graph_self	GraphSelfModel
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::MetaDecision::hypothesis	std::string
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::MetaDecision::mag_projection	std::string
+include/cyber/meta_orchestrator.hpp	var	cyber::meta::MetaDecision::park_goal_id	std::string
+include/cyber/meta_orchestrator.hpp	var	cyber::meta::MetaDecision::park_goal_reason	std::string
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::MetaDecision::plan_ready	bool
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::MetaDecision::prerequisite	std::optional<PrerequisiteSpec>
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::MetaDecision::proposal_json	std::string
@@ -20427,8 +20429,11 @@ include/cyber/meta_orchestrator.hpp	var	cyber::meta::WorkItem::goal_id	std::stri
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::WorkItem::id	std::string
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::WorkItem::last_failure_class	std::string
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::WorkItem::last_reason	std::string
+include/cyber/meta_orchestrator.hpp	var	cyber::meta::WorkItem::master_plane	std::string
+include/cyber/meta_orchestrator.hpp	var	cyber::meta::WorkItem::owning_plan	std::string
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::WorkItem::repeated_failures	uint32_t
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::WorkItem::state	WorkState
+include/cyber/meta_orchestrator.hpp	var	cyber::meta::WorkItem::statement	std::string
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::WorkItem::target_file	std::string
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::WorkItem::target_symbol	std::string
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::WorkItem::test_cmd	std::string
@@ -21623,6 +21628,7 @@ include/cyber/model_lab.hpp	var	cyber::modellab::grammar::Expr::kind	Kind
 include/cyber/model_lab.hpp	var	cyber::modellab::grammar::Expr::number	int64_t
 include/cyber/model_lab.hpp	var	cyber::modellab::grammar::Expr::op	uint32_t
 include/cyber/model_lab.hpp	var	cyber::modellab::grammar::Expr::var	uint32_t
+include/cyber/model_learning.hpp	const	cyber::learn::kAnsweredOutcome	inline constexpr const char*
 include/cyber/model_learning.hpp	const	cyber::learn::kDefaultExploration	inline constexpr double
 include/cyber/model_learning.hpp	const	cyber::learn::kMinPromotionSeeds	inline constexpr size_t
 include/cyber/model_learning.hpp	const	cyber::learn::kNodataPrefix	inline constexpr const char*
@@ -21773,6 +21779,7 @@ include/cyber/model_router.hpp	func	cyber::control::ModelRouter::set_model_tuner
 include/cyber/model_router.hpp	func	cyber::control::ModelRouter::set_now	void (int64_t)
 include/cyber/model_router.hpp	func	cyber::control::ModelRouter::set_routing_receipt_sink	void (RoutingReceiptSink)
 include/cyber/model_router.hpp	func	cyber::control::ModelRouter::set_routing_receipt_wal_path	void (const std::string&)
+include/cyber/model_router.hpp	func	cyber::control::ModelRouter::task_model_hint	std::string (std::string_view) const
 include/cyber/model_router.hpp	func	cyber::control::ModelRouter::~ModelRouter	()
 include/cyber/model_router.hpp	func	cyber::control::RouteChoice::ok	bool () const
 include/cyber/model_router.hpp	func	cyber::control::sanitize_route_request	RouteRequest (const RouteRequest&,RouteGuardrailReport*)
@@ -23612,6 +23619,8 @@ include/cyber/pipeline.hpp	func	cyber::pipeline::detail::run_honeypot_leg	Honeyp
 include/cyber/pipeline.hpp	func	cyber::pipeline::detail::run_inprocess_honeypot_corpus	HoneypotLegResult (int)
 include/cyber/pipeline.hpp	func	cyber::pipeline::estimate_synthesis_context_tokens	uint64_t (const std::string&,const std::string&)
 include/cyber/pipeline.hpp	func	cyber::pipeline::fragment_delimiters_balanced	bool (const std::string&,std::string*)
+include/cyber/pipeline.hpp	func	cyber::pipeline::goal_prompt_contract	GoalPromptContract (std::string_view,std::string_view)
+include/cyber/pipeline.hpp	func	cyber::pipeline::goal_requests_behavior_preservation	bool (std::string_view,std::string_view)
 include/cyber/pipeline.hpp	func	cyber::pipeline::local_round_temperature	double (const SearchTuning&,int) noexcept
 include/cyber/pipeline.hpp	func	cyber::pipeline::make_deterministic_offline_repair_synthesizer	RepairSynthesizerCallback (std::string,std::string)
 include/cyber/pipeline.hpp	func	cyber::pipeline::make_deterministic_offline_synthesizer	SynthesizerCallback (std::string,std::string)
@@ -23674,6 +23683,7 @@ include/cyber/pipeline.hpp	type	cyber::pipeline::CycleRequest	struct CycleReques
 include/cyber/pipeline.hpp	type	cyber::pipeline::CycleResult	struct CycleResult
 include/cyber/pipeline.hpp	type	cyber::pipeline::DecompositionRequest	struct DecompositionRequest
 include/cyber/pipeline.hpp	type	cyber::pipeline::DecompositionResult	struct DecompositionResult
+include/cyber/pipeline.hpp	type	cyber::pipeline::GoalPromptContract	struct GoalPromptContract
 include/cyber/pipeline.hpp	type	cyber::pipeline::HoleCodeProvider	std::function<HoleReplacement( const std::string& hole_code, size_t index, size_t count, const std::string& context, uint64_t context_tokens, uint64_t budget_tokens)>
 include/cyber/pipeline.hpp	type	cyber::pipeline::HoleReplacement	struct HoleReplacement
 include/cyber/pipeline.hpp	type	cyber::pipeline::HoleSynthesisRequest	struct HoleSynthesisRequest
@@ -23838,7 +23848,9 @@ include/cyber/pipeline.hpp	var	cyber::pipeline::CycleRequest::changed_lines	std:
 include/cyber/pipeline.hpp	var	cyber::pipeline::CycleRequest::compile_cmd_template	std::string
 include/cyber/pipeline.hpp	var	cyber::pipeline::CycleRequest::create_target	bool
 include/cyber/pipeline.hpp	var	cyber::pipeline::CycleRequest::goal	std::string
+include/cyber/pipeline.hpp	var	cyber::pipeline::CycleRequest::goal_id	std::string
 include/cyber/pipeline.hpp	var	cyber::pipeline::CycleRequest::hole_synthesizer	HoleSynthesizerCallback
+include/cyber/pipeline.hpp	var	cyber::pipeline::CycleRequest::master_plane	std::string
 include/cyber/pipeline.hpp	var	cyber::pipeline::CycleRequest::mutation_work_dir	std::string
 include/cyber/pipeline.hpp	var	cyber::pipeline::CycleRequest::offline_deterministic_synth	bool
 include/cyber/pipeline.hpp	var	cyber::pipeline::CycleRequest::oracle_covering_tests	std::vector<std::string>
@@ -23953,6 +23965,9 @@ include/cyber/pipeline.hpp	var	cyber::pipeline::DecompositionResult::ok	bool
 include/cyber/pipeline.hpp	var	cyber::pipeline::DecompositionResult::planned_width	uint32_t
 include/cyber/pipeline.hpp	var	cyber::pipeline::DecompositionResult::reason	std::string
 include/cyber/pipeline.hpp	var	cyber::pipeline::DecompositionResult::tuning_nodata	std::string
+include/cyber/pipeline.hpp	var	cyber::pipeline::GoalPromptContract::preserve_behavior	bool
+include/cyber/pipeline.hpp	var	cyber::pipeline::GoalPromptContract::repair_noop_rule	std::string
+include/cyber/pipeline.hpp	var	cyber::pipeline::GoalPromptContract::synthesis_rule	std::string
 include/cyber/pipeline.hpp	var	cyber::pipeline::HoleReplacement::code	std::optional<std::string>
 include/cyber/pipeline.hpp	var	cyber::pipeline::HoleReplacement::reason	std::string
 include/cyber/pipeline.hpp	var	cyber::pipeline::HoleSynthesisRequest::assembled_so_far	std::string
@@ -24014,6 +24029,7 @@ include/cyber/pipeline.hpp	var	cyber::pipeline::PipelineConfig::max_repair_round
 include/cyber/pipeline.hpp	var	cyber::pipeline::PipelineConfig::max_workers	uint32_t
 include/cyber/pipeline.hpp	var	cyber::pipeline::PipelineConfig::min_mutation_kill_rate	double
 include/cyber/pipeline.hpp	var	cyber::pipeline::PipelineConfig::model_id	std::string
+include/cyber/pipeline.hpp	var	cyber::pipeline::PipelineConfig::p6_ledger_path	std::string
 include/cyber/pipeline.hpp	var	cyber::pipeline::PipelineConfig::producer_family	std::string
 include/cyber/pipeline.hpp	var	cyber::pipeline::PipelineConfig::producer_sha256	std::string
 include/cyber/pipeline.hpp	var	cyber::pipeline::PipelineConfig::project_id	std::string
@@ -26537,6 +26553,7 @@ include/cyber/provider_pool.hpp	var	cyber::fleet::PoolDispatch::id	std::string
 include/cyber/provider_pool.hpp	var	cyber::fleet::PoolDispatch::is_interactive	bool
 include/cyber/provider_pool.hpp	var	cyber::fleet::PoolDispatch::json_schema_grammar	std::string
 include/cyber/provider_pool.hpp	var	cyber::fleet::PoolDispatch::needs_tools	bool
+include/cyber/provider_pool.hpp	var	cyber::fleet::PoolDispatch::preferred_model	std::string
 include/cyber/provider_pool.hpp	var	cyber::fleet::PoolDispatch::prev_verifier_passed	bool
 include/cyber/provider_pool.hpp	var	cyber::fleet::PoolDispatch::prev_verifier_ran	bool
 include/cyber/provider_pool.hpp	var	cyber::fleet::PoolDispatch::privacy_strict	bool
@@ -29909,11 +29926,15 @@ include/cyber/seal_policy.hpp	var	cyber::seal::SealPolicy::rules	std::map<GoalKi
 include/cyber/seal_policy.hpp	var	cyber::seal::SealPolicy::sha256	std::string
 include/cyber/seal_policy.hpp	var	cyber::seal::SealPolicy::version	uint32_t
 include/cyber/seal_repair.hpp	func	cyber::seal::MutationEvidence::filter_excluded	std::size_t ()
+include/cyber/seal_repair.hpp	func	cyber::seal::SealAttemptLedger::count_refusal_signature	std::uint32_t (std::string_view) const noexcept
 include/cyber/seal_repair.hpp	func	cyber::seal::SealAttemptLedger::exhausted	bool () const noexcept
 include/cyber/seal_repair.hpp	func	cyber::seal::SealAttemptLedger::last	const SealAttemptRecord* () const noexcept
 include/cyber/seal_repair.hpp	func	cyber::seal::SealAttemptLedger::record	bool (SealRepairAction,std::string,bool,std::string*)
 include/cyber/seal_repair.hpp	func	cyber::seal::SealAttemptLedger::remaining	std::uint32_t () const noexcept
+include/cyber/seal_repair.hpp	func	cyber::seal::canonical_refusal_signature	std::string (std::string_view)
+include/cyber/seal_repair.hpp	func	cyber::seal::classify_refusal_reason	std::string (std::string_view)
 include/cyber/seal_repair.hpp	func	cyber::seal::directive_for_reason	SealRepairDirective (std::string_view,bool)
+include/cyber/seal_repair.hpp	func	cyber::seal::escalate_repeated_refusal	SealRepairDirective (const SealRepairDirective&,std::uint32_t)
 include/cyber/seal_repair.hpp	func	cyber::seal::merge_shrink_retry	ShrinkRetryRecord (bool,const ShrinkRetryRecord&,bool,const ShrinkRetryRecord&)
 include/cyber/seal_repair.hpp	func	cyber::seal::seal_repair_action_from_string	bool (std::string_view,SealRepairAction*) noexcept
 include/cyber/seal_repair.hpp	func	cyber::seal::seal_repair_action_name	const char* (SealRepairAction) noexcept
@@ -29948,7 +29969,10 @@ include/cyber/seal_repair.hpp	var	cyber::seal::SealAttemptRecord::sealed	bool
 include/cyber/seal_repair.hpp	var	cyber::seal::SealRepairDirective::action	SealRepairAction
 include/cyber/seal_repair.hpp	var	cyber::seal::SealRepairDirective::consumes_attempt	bool
 include/cyber/seal_repair.hpp	var	cyber::seal::SealRepairDirective::detail	std::string
+include/cyber/seal_repair.hpp	var	cyber::seal::SealRepairDirective::failure_class	std::string
 include/cyber/seal_repair.hpp	var	cyber::seal::SealRepairDirective::reason_to_record	std::string
+include/cyber/seal_repair.hpp	var	cyber::seal::SealRepairDirective::refusal_signature	std::string
+include/cyber/seal_repair.hpp	var	cyber::seal::SealRepairDirective::transient	bool
 include/cyber/seal_repair.hpp	var	cyber::seal::ShrinkRetryRecord::attempt	uint32_t
 include/cyber/seal_repair.hpp	var	cyber::seal::ShrinkRetryRecord::hole_cap_tokens	uint32_t
 include/cyber/seal_repair.hpp	var	cyber::seal::ShrinkRetryRecord::typed_reason	std::string

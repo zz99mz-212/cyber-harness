@@ -14,6 +14,7 @@
 #include "cyber/operator_inbox.hpp"
 #include "cyber/plan_gaps.hpp"
 #include "cyber/plan_router.hpp"
+#include "cyber/seal_repair.hpp"
 #include "cyber/self_ideation.hpp"
 #include "cyber/session_bus.hpp"
 #include "cyber/sqlite_dyn.hpp"
@@ -2573,17 +2574,40 @@ std::string MetaOrchestrator::failure_class(const std::string& reason) {
     std::string s = reason;
     const auto bracket = s.find('[');
     if (bracket != std::string::npos) s = s.substr(0, bracket);
+    /* Varying measured diagnostics (`:rate=0.42`, `:n=7`, `:attempt=2`) are
+     * not different refusal families: strip trailing `key=value` tail segments
+     * so repeat counting and escalation see the stable family prefix. */
+    for (;;) {
+        while (!s.empty() && (s.back() == ' ' || s.back() == ':')) s.pop_back();
+        const std::size_t colon = s.rfind(':');
+        if (colon == std::string::npos) break;
+        const std::string tail = s.substr(colon + 1);
+        if (tail.find('=') == std::string::npos) break;
+        s.resize(colon);
+    }
     while (!s.empty() && (s.back() == ' ' || s.back() == ':')) s.pop_back();
     return s.empty() ? std::string("NODATA:unclassified") : s;
 }
 
-bool MetaOrchestrator::is_retryable_reason(const std::string& reason) {    if (reason.empty()) return true;
-    auto has = [&reason](const char* key) { return reason.find(key) != std::string::npos; };
+bool MetaOrchestrator::is_retryable_reason(const std::string& reason) {
+    if (reason.empty()) return true;
     /* Non-retryable: the environment forbids the work, or a judge caught
-     * self-grading. Retrying cannot change those outcomes. */
-    if (has("RIGHTS") || has("SANDBOX_DENY") || has("FORTRESS_BLOCKED") ||
-        has("SELF_GRADING") || has("ORACLE_RO") || has("QUARANTINE")) {
+     * self-grading/integrity violation. Retrying cannot change those outcomes.
+     * Use the shared refusal classifier so case variants and nested wrappers
+     * cannot bypass the hard stop. */
+    const cyber::seal::SealRepairDirective refusal =
+        cyber::seal::directive_for_reason(reason, /*real_definition=*/true);
+    if (refusal.failure_class == "rights" ||
+        refusal.failure_class == "authority") {
         return false;
+    }
+    if (refusal.failure_class == "integrity") {
+        std::string lower;
+        lower.reserve(reason.size());
+        for (char c : reason) {
+            lower.push_back(c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c);
+        }
+        if (lower.find("replay") == std::string::npos) return false;
     }
     return true;
 }
@@ -4124,7 +4148,24 @@ std::string repair_directive_for_reason(const std::string& reason) {
     const auto has = [&reason](const char* key) {
         return reason.find(key) != std::string::npos;
     };
-    if (has("SABOTAGE_BLOCK") || has("FORTRESS_SABOTAGE")) {
+    const auto has_ci = [&reason](std::string_view needle) {
+        std::string lower;
+        lower.reserve(reason.size());
+        for (char c : reason) {
+            lower.push_back(c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c);
+        }
+        std::string n(needle);
+        for (char& c : n) {
+            c = c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+        }
+        return lower.find(n) != std::string::npos;
+    };
+    /* The refusal policy is the single classifier/action authority. This
+     * function turns its structured decision into operator/model steering. */
+    const cyber::seal::SealRepairDirective directive =
+        cyber::seal::directive_for_reason(reason, /*real_definition=*/true);
+
+    if (has_ci("SABOTAGE_BLOCK") || has_ci("FORTRESS_SABOTAGE")) {
         if (has("V10")) {
             return "keep the public ABI identical: do not change extern \"C\" declarations "
                    "or exported signatures";
@@ -4139,30 +4180,93 @@ std::string repair_directive_for_reason(const std::string& reason) {
         return "read the fortress finding, remove the flagged pattern, and preserve every "
                "safety assertion";
     }
-    if (has("MUTATION_BELOW_85PCT")) {
-        return "add assertions that exercise the changed branches; surviving mutants mean "
-               "the tests do not observe the change";
+    if (has_ci("unmeasurable")) {
+        return "make the metric axis measurable (or pick a measured axis); the oracle "
+               "cannot observe the refused claim";
     }
-    if (has("no-oracle") || has("reference-parameter-unsupported") ||
-        has("unsupported-parameter-type") || has("unsupported-return-type") ||
-        has("constructor-or-declaration-unsupported")) {
-        return "retarget to a drivable signature (scalars, std::string, enum) or add a "
-               "covering test that references the symbol";
-    }
-    if (has("no-covered-mutants") || has("line-not-covered") ||
-        has("UNREACHABLE")) {
-        return "the oracle never executes the changed lines: put the change on "
-               "an exercised path or extend the covering test so the new "
-               "branch is reached";
-    }
-    if (has("rss") || has("peak_rss")) {
+    if (has_ci("rss") || has_ci("peak_rss")) {
         return "avoid extra allocations and reuse buffers; the memory axis regressed";
     }
-    if (has("tost") || has("TOST") || has("UNRESOLVED") || has("HELD")) {
-        return "make the change measurably better on the target axis, not merely different";
+    if (has_ci("replay")) {
+        return "keep the receipt chain contiguous; do not rewrite prior receipts";
     }
-    if (has("abi")) return "restore the ABI-visible signature and exported symbol set";
-    if (has("replay")) return "keep the receipt chain contiguous; do not rewrite prior receipts";
+    if (has_ci("abi")) {
+        return "restore the ABI-visible signature and exported symbol set";
+    }
+
+    using cyber::seal::SealRepairAction;
+    switch (directive.action) {
+        case SealRepairAction::RetargetSymbol:
+            if (directive.failure_class == "oracle" &&
+                directive.detail.find("measurement-gap") != std::string::npos) {
+                return "make the metric axis measurable (or pick a measured axis); the "
+                       "oracle cannot observe the refused claim";
+            }
+            return "retarget to a drivable signature (scalars, std::string, enum) or add a "
+                   "covering test that references the symbol";
+        case SealRepairAction::RepairSplice:
+            return "repair the splice: keep the target signature fixed and supply a valid "
+                   "body diff that compiles against the existing declarations";
+        case SealRepairAction::RequestNewSynthesis:
+            if (directive.failure_class == "mutation") {
+                return "add assertions that exercise the changed branches; surviving mutants "
+                       "mean the tests do not observe the change";
+            }
+            if (directive.failure_class == "compile") {
+                return "fix the compile/ABI error before another seal attempt; preserve "
+                       "the public signature and change only the faulty body";
+            }
+            return "request a genuinely new synthesis; the previous edit did not change or "
+                   "repair the judged behavior";
+        case SealRepairAction::NarrowDiff:
+            return "the oracle never executes the changed lines or the change did not "
+                   "materialize: narrow the diff to an exercised path or extend the covering "
+                   "test so the new branch is reached";
+        case SealRepairAction::RefreshOracle:
+            return "the oracle never executes the changed lines: put the change on an "
+                   "exercised path or extend the covering test so the new branch is reached";
+        case SealRepairAction::NewAxis:
+            return "make the change measurably better on the target axis, not merely different";
+        case SealRepairAction::MoreSamples:
+            return "the TOST comparison is underpowered: collect more paired samples "
+                   "before claiming non-inferiority";
+        case SealRepairAction::ReclassifyGoal:
+            return "this goal is on the wrong axis or kind for the observed effect: "
+                   "reclassify the goal or pre-register a matched control";
+        case SealRepairAction::TransportRetry:
+            return "transient provider/control refusal: keep the bar and retry when the "
+                   "gate or transport is available; no attempt was consumed";
+        case SealRepairAction::Stop:
+            if (directive.failure_class == "rights") {
+                return "hard stop: rights/quarantine/sandbox constraint forbids this work; "
+                       "do not retry — choose an allowed target";
+            }
+            if (directive.failure_class == "integrity") {
+                return "hard stop: integrity/fortress/receipt check failed; repair the "
+                       "finding or receipt before any retry";
+            }
+            if (directive.failure_class == "authority") {
+                return "hard stop: authority/signature refusal; obtain the required signed "
+                       "authorization before retrying";
+            }
+            if (directive.failure_class == "control") {
+                return "wait for the viability/control gate to clear and reduce WIP or "
+                       "narrow the scope before retrying";
+            }
+            if (directive.failure_class == "budget") {
+                return "the loop/budget is exhausted: narrow the target or split the work "
+                       "instead of retrying the same attempt";
+            }
+            if (directive.failure_class == "unknown") {
+                /* Preserve the contract that an unclassified reason yields no made-up
+                 * steering directive; the raw typed reason is still recorded. */
+                return {};
+            }
+            return "inspect the typed refusal before retrying; do not repeat the same "
+                   "action on the same target";
+        case SealRepairAction::Count:
+            break;
+    }
     return {};
 }
 
@@ -8272,40 +8376,36 @@ bool plan_all_terminal(const ReleasePlan& plan) {
 } // namespace
 
 DialDecision derive_dial(const std::string& reason, uint32_t prior, uint32_t cap) {
-    std::string lower;
-    lower.reserve(reason.size());
-    for (char c : reason) {
-        lower.push_back(c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c);
-    }
-    const auto has = [&lower](const char* key) {
-        return lower.find(key) != std::string::npos;
-    };
+    const cyber::seal::SealRepairDirective refusal =
+        cyber::seal::directive_for_reason(reason, /*real_definition=*/true);
 
     DialDecision d;
-    if (has("rights") || has("sandbox_deny") || has("quarantine") ||
-        has("fortress_blocked")) {
+    if (refusal.failure_class == "rights") {
         d.failure_class = "rights";
         d.dial_action = "audit";
-    } else if (has("compile") || has("type error") || has("undefined reference") ||
-               has("link error") || has("syntax error") || has("invalid_ast") ||
-               has("invalid ast")) {
+    } else if (refusal.failure_class == "integrity" ||
+               refusal.failure_class == "authority") {
+        d.failure_class = refusal.failure_class;
+        d.dial_action = "audit";
+    } else if (refusal.failure_class == "compile") {
         d.failure_class = "compile";
         d.dial_action = "new-oracle";
-    } else if (has("splice") || has("hole") || has("inject")) {
+    } else if (refusal.failure_class == "splice") {
         d.failure_class = "splice";
         d.dial_action = "repair";
-    } else if (has("mutation") || has("mutant")) {
+    } else if (refusal.failure_class == "oracle") {
+        d.failure_class = "oracle";
+        d.dial_action = "new-oracle";
+    } else if (refusal.failure_class == "mutation") {
         d.failure_class = "mutation";
         d.dial_action = "new-axis";
-    } else if (has("tost") || has("noninferior") || has("equivalence")) {
+    } else if (refusal.failure_class == "tost") {
         d.failure_class = "tost";
         d.dial_action = "simulation";
-    } else if (has("no-op") || has("noop") || has("no diff") || has("no-diff") ||
-               has("nodiff") || has("unchanged") || has("empty diff") ||
-               has("zero diff")) {
+    } else if (refusal.failure_class == "no-diff") {
         d.failure_class = "no-diff";
         d.dial_action = "narrow";
-    } else if (has("exception") || has("bad_alloc") || has("throw")) {
+    } else if (refusal.failure_class == "exception") {
         d.failure_class = "exception";
         d.dial_action = "repair";
     } else {
