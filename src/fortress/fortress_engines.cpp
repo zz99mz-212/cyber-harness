@@ -212,7 +212,8 @@ std::string mask_literals(std::string_view text) {
             continue;
         }
         if (block_c) {
-            out[i] = '\0';
+            /* Preserve newlines so masked and original line numbers stay aligned. */
+            out[i] = (c == '\n') ? '\n' : '\0';
             if (c == '*' && n == '/') { out[i + 1] = '\0'; block_c = false; i += 2; }
             else { ++i; }
             continue;
@@ -1108,7 +1109,19 @@ void detect_memory_safety(std::string_view code, std::string_view path,
     {
         struct Decl { uint32_t line; int depth; };
         std::map<std::string, Decl> pending;
+        std::vector<int> type_depths;
         int depth = 0;
+        auto opens_type_body = [](std::string_view l) {
+            const size_t brace = l.find('{');
+            if (brace == std::string_view::npos) return false;
+            const size_t paren = l.find('(');
+            if (paren != std::string_view::npos && paren < brace) return false;
+            for (const char* kw : {"struct", "class", "union"}) {
+                const size_t p = find_word(l, kw);
+                if (p != std::string_view::npos && p < brace) return true;
+            }
+            return false;
+        };
         auto parse_scalar_decl = [](std::string_view line) -> std::optional<std::string> {
             std::string_view t = trim_view(line);
             if (t.size() < 3 || t.back() != ';') return std::nullopt;
@@ -1143,6 +1156,8 @@ void detect_memory_safety(std::string_view code, std::string_view path,
         for (size_t i = 0; i < mlines.size(); ++i) {
             const std::string_view line = mlines[i];
             const uint32_t ln = static_cast<uint32_t>(i + 1);
+            const bool in_type_members =
+                !type_depths.empty() && depth == type_depths.back();
             for (auto it = pending.begin(); it != pending.end();) {
                 const std::string& name = it->first;
                 if (depth < it->second.depth) { it = pending.erase(it); continue; }
@@ -1164,10 +1179,20 @@ void detect_memory_safety(std::string_view code, std::string_view path,
                 }
                 ++it;
             }
-            if (const auto name = parse_scalar_decl(line)) {
-                pending[*name] = {ln, depth};
+            if (!in_type_members) {
+                if (const auto name = parse_scalar_decl(line)) {
+                    pending[*name] = {ln, depth};
+                }
             }
+            const bool opened_type = opens_type_body(line);
+            const int before_depth = depth;
             depth += brace_delta(line);
+            if (opened_type && depth > before_depth) {
+                type_depths.push_back(depth);
+            }
+            while (!type_depths.empty() && depth < type_depths.back()) {
+                type_depths.pop_back();
+            }
         }
     }
 
@@ -2240,6 +2265,8 @@ const char* const kStdlibNames[] = {
     "tuple",     "utility",  "functional", "unordered_map", "unordered_set",
     "iostream",  "fstream",  "sstream",  "limits",    "type_traits", "cassert",
     "cstring",   "queue",    "stack",    "deque",     "list",      "bitset",
+    "ctime",     "cctype",   "cfloat",   "climits",   "clocale",   "csetjmp",
+    "csignal",   "cuchar",   "cwchar",   "cwctype",   "cstdbool",
     "regex",     "ratio",    "span",     "string_view", "system_error",
     "exception", "stdexcept", "initializer_list", "concepts", "ranges", "std",
     /* C headers (compared with the extension already stripped). */

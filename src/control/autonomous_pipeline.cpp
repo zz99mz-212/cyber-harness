@@ -10451,21 +10451,36 @@ CycleResult AutonomousPipeline::run_cycle(const CycleRequest& req) {
          * prefix (`path:line: `): an edit that shifts line numbers must not
          * turn a pre-existing baseline finding into a candidate block. */
         const auto finding_detail = [](const std::string& evidence) {
-            const std::size_t sep = evidence.find(": ");
+            std::string detail = evidence;
+            const std::size_t sep = detail.find(": ");
             if (sep != std::string::npos && sep > 0) {
-                const std::size_t colon = evidence.rfind(':', sep - 1);
+                const std::size_t colon = detail.rfind(':', sep - 1);
                 if (colon != std::string::npos && colon + 1 < sep) {
                     bool digits = true;
                     for (std::size_t i = colon + 1; i < sep; ++i) {
-                        if (!std::isdigit(static_cast<unsigned char>(evidence[i]))) {
+                        if (!std::isdigit(static_cast<unsigned char>(detail[i]))) {
                             digits = false;
                             break;
                         }
                     }
-                    if (digits) return evidence.substr(sep + 2);
+                    if (digits) detail = detail.substr(sep + 2);
                 }
             }
-            return evidence;
+            /* Location numbers are not part of a finding's identity: an edit
+             * that shifts line numbers must not turn an inherited baseline
+             * finding into a candidate block. Normalize "line N" in details. */
+            std::size_t pos = 0;
+            while ((pos = detail.find("line ", pos)) != std::string::npos) {
+                std::size_t d = pos + 5;
+                while (d < detail.size() && std::isdigit(static_cast<unsigned char>(detail[d]))) ++d;
+                if (d > pos + 5) {
+                    detail.replace(pos + 5, d - (pos + 5), "#");
+                    pos += 6;
+                } else {
+                    pos += 5;
+                }
+            }
+            return detail;
         };
         std::multiset<std::pair<std::string, std::string>> inherited;
         for (const auto& f : baseline_report.findings) {

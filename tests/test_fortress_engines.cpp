@@ -1002,6 +1002,27 @@ void test_memory_safety_detectors() {
                  "    x = 5;\n"
                  "    return x;\n"
                  "}\n");
+    expect_clean("V67_StructMemberIsNotLocal",
+                 "struct SplitMix {\n"
+                 "    unsigned long long state;\n"
+                 "    unsigned long long next() {\n"
+                 "        state += 0x9E3779B97F4A7C15ull;\n"
+                 "        return state;\n"
+                 "    }\n"
+                 "};\n");
+    expect_clean("V11_CleanCTime",
+                 "#include <ctime>\n"
+                 "int f() { return 0; }\n");
+
+    expect_blocks("V67_StructMemberFunctionLocalStillBlocks",
+                  "struct S {\n"
+                  "    int z;\n"
+                  "    int f() {\n"
+                  "        int y;\n"
+                  "        return y + z;\n"
+                  "    }\n"
+                  "};\n",
+                  "V67", "Read of uninitialized 'y'");
 
     /* V68 insecure temporary file. */
     expect_blocks("V68_Tmpnam",
