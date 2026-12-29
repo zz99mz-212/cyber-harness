@@ -2344,13 +2344,17 @@ void test_subq_repair_previous_view_is_the_body() {
         previous, "target_fn", cyber::pipeline::RepairStrategy::BodyDiff, 8);
     CHECK(tight.find("NODATA:truncated:previous-body:") != std::string::npos);
 
-    /* WholeFunction shows the whole definition as requested. */
+    /* WholeFunction shows the complete function definition, not the
+     * translation-unit front (includes belong to source context, not the
+     * whole-function output contract). */
     const char* whole_label = nullptr;
     const std::string whole = repair_previous_view(
         previous, "target_fn", cyber::pipeline::RepairStrategy::WholeFunction, 6000,
         &whole_label);
     CHECK(std::string(whole_label) == "previous function definition");
-    CHECK(whole.find("#include") == 0);
+    CHECK(whole.find("#include") == std::string::npos);
+    CHECK(whole.find("int target_fn(int a)") != std::string::npos);
+    CHECK(whole.find("return doubled + 1;") != std::string::npos);
 }
 
 void test_subq_attempt_diagnosis_redacts_key() {
