@@ -44,6 +44,8 @@
 #include "cyber/provider_pool.hpp"
 #include "cyber/provider_transport.hpp"
 #include "cyber/auth_store.hpp"
+#include "cyber/session_bus.hpp"
+#include "cyber/universal_memory.hpp"
 #include "cyber/subq_client.hpp"
 #include "cyber/runtime.hpp"
 #include "cyber/storage.hpp"
@@ -7851,7 +7853,32 @@ int main(int argc, char** argv) {
                 std::cout << "model_escalation enabled=0 cutwire=operator\n";
             }
 
-            /* Planning context sources: all optional, each absence typed. */
+            /* Planning context sources: all optional, each absence typed.
+             * When durable session-bus / universal-memory paths are supplied,
+             * create/open them once before planning so the first context read
+             * and the W7 sync have real SQLite stores instead of NODATA. */
+            if (!session_bus_db.empty()) {
+                cyber::bus::SessionBus bus;
+                std::string bus_err;
+                if (bus.open(session_bus_db, bus_err)) {
+                    std::cout << "session_bus path=" << session_bus_db
+                              << " status=ready\n";
+                } else {
+                    std::cout << "session_bus path=" << session_bus_db
+                              << " status=NODATA:" << bus_err << "\n";
+                }
+            }
+            if (!universal_memory_db.empty()) {
+                cyber::umem::UniversalMemory umem;
+                std::string umem_err;
+                if (umem.open(universal_memory_db, umem_err)) {
+                    std::cout << "universal_memory path=" << universal_memory_db
+                              << " status=ready\n";
+                } else {
+                    std::cout << "universal_memory path=" << universal_memory_db
+                              << " status=NODATA:" << umem_err << "\n";
+                }
+            }
             {
                 cyber::meta::ContextSourceConfig ctx_cfg;
                 ctx_cfg.project_memory_dir  = project_memory_dir;

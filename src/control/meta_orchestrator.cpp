@@ -7543,6 +7543,24 @@ bool GoalStore::import_tsv(const std::string& tsv_path, std::string* err,
     }
     WorldState state;
     const uint64_t now = cyber::core::now_ns();
+    const auto split_targets = [](const std::string& raw) {
+        std::vector<std::string> out;
+        std::string cur;
+        const auto flush = [&out, &cur]() {
+            const size_t b = cur.find_first_not_of(" \t\r\n");
+            if (b != std::string::npos) {
+                const size_t e = cur.find_last_not_of(" \t\r\n");
+                out.push_back(cur.substr(b, e - b + 1));
+            }
+            cur.clear();
+        };
+        for (const char c : raw) {
+            if (c == ';' || c == ',') flush();
+            else cur.push_back(c);
+        }
+        flush();
+        return out;
+    };
     std::string line;
     size_t lineno = 0;
     while (std::getline(in, line)) {
@@ -7555,6 +7573,34 @@ bool GoalStore::import_tsv(const std::string& tsv_path, std::string* err,
         if (f.size() < 6) {
             set_err(err, "malformed-line:" + std::to_string(lineno));
             return false;
+        }
+        const std::vector<std::string> multi_targets = split_targets(f[3]);
+        if (multi_targets.size() > 1) {
+            /* A multi-file goal is fanned into one goal/work item per file so
+             * the Conductor can run independent components in parallel under
+             * its engineering pool; each component carries the shared contract
+             * and its sibling file list. */
+            for (size_t ti = 0; ti < multi_targets.size(); ++ti) {
+                Goal g;
+                g.id = ti == 0 ? f[0]
+                               : (f[0] + "::f" + std::to_string(ti + 1));
+                g.master_plane = f[1];
+                g.owning_plan  = f[2];
+                g.target_file  = multi_targets[ti];
+                g.target_symbol = ti == 0 ? f[4] : std::string();
+                g.statement = f[5] + " [multi-file " + f[0] + " component " +
+                              std::to_string(ti + 1) + "/" +
+                              std::to_string(multi_targets.size()) + ": " +
+                              multi_targets[ti] + "]";
+                if (f.size() > 6) g.compile_cmd = f[6];
+                if (f.size() > 7) g.test_cmd   = f[7];
+                if (f.size() > 8) g.bench_cmd  = f[8];
+                g.source     = "goals.tsv:multi-file";
+                g.created_ns = now;
+                g.updated_ns = now;
+                state.goals.push_back(std::move(g));
+            }
+            continue;
         }
         Goal g;
         g.id           = f[0];

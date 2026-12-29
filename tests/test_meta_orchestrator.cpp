@@ -2739,6 +2739,46 @@ int main(int argc, char** argv) {
         std::remove(tsv.string().c_str());
     }
 
+    /* 44c. A multi-file TSV row fans out into one goal and one WorkItem per
+     * file, each carrying the shared statement plus its component scope. */
+    {
+        const std::filesystem::path tsv = scratch("goals_multifile.tsv");
+        {
+            std::ofstream out(tsv, std::ios::binary | std::ios::trunc);
+            out << "g-multi\tL4\t07\tsrc/a.cpp;src/b.cpp\t\t"
+                   "upgrade both components preserving their shared contract\t"
+                   "make\tmake test\tmake bench\n";
+        }
+        const std::string path = scratch("goals_multifile.db").string();
+        std::remove(path.c_str());
+        std::remove((path + "-wal").c_str());
+        std::remove((path + "-shm").c_str());
+        GoalStore store(path);
+        std::string err;
+        check(store.open(&err), "multi-file store opens");
+        check(store.import_tsv(tsv.string(), &err), "multi-file TSV imports");
+        WorldState out;
+        check(store.load(out, &err), "multi-file store loads");
+        check(out.goals.size() == 2, "multi-file row creates one goal per file");
+        check(out.queue.size() == 2, "multi-file row queues one WorkItem per file");
+        bool saw_a = false, saw_b = false, suffix = false;
+        for (const WorkItem& w : out.queue) {
+            if (w.target_file == "src/a.cpp" && w.goal_id == "g-multi") saw_a = true;
+            if (w.target_file == "src/b.cpp" && w.goal_id == "g-multi::f2") {
+                saw_b = true;
+                suffix = w.statement.find("[multi-file g-multi component 2/2: src/b.cpp]") !=
+                         std::string::npos;
+            }
+        }
+        check(saw_a && saw_b && suffix,
+              "multi-file goals name each file and keep the shared contract");
+        (void)store.close();
+        std::remove(path.c_str());
+        std::remove((path + "-wal").c_str());
+        std::remove((path + "-shm").c_str());
+        std::remove(tsv.string().c_str());
+    }
+
     /* 45. A MAG gap creates exactly one deduped goal. */
     {
         using namespace cyber::arch;

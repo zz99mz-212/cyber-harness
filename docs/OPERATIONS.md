@@ -538,3 +538,52 @@ cloud escalation is refused; clearing the local catalog/portfolio leaves cloud
 unreachable without the explicit escalation policy. Unsetting
 `CYBER_CLOUD_ESCALATION_ONLY` reverts to the registry's general failover
 behavior for non-campaign use.
+
+## 9. Parallel campaign orchestration and multi-file work
+
+The campaign meta-daemons are designed to run as a persistent, parallel R&D
+engine rather than a single serial pipeline. The live campaign launchers wire
+all of its durable context and orchestration surfaces:
+
+```text
+--workspace-db <repo workspace index>       # code symbols/MAG retrieval
+--session-bus-db <session_bus.db>           # cross-session findings
+--universal-memory-db <universal_memory.db> # recalled solved units
+--conductor-dag --conductor-state-db <conductor.db>
+--conductor-max-parallel 4 --engineering-workers 4
+--meta-brief <mission_frontier.md>          # north-star direction + constraints
+--meta-corpus <prompt_memory>               # ideation corpus
+--meta-goals <goals_*.tsv>                  # seeded goal contracts
+```
+
+- **Ideation:** `meta_ideation` harvests MAG gaps, plan-register gaps, prompt
+  corpus, corpus mechanisms, failure families and architecture rows into
+  bounded invention seeds; the planner applies them only through receipts.
+- **Deep research/design:** the startup research phase runs the real research
+  DAG and evidence discovery; every active goal gets an evidence-bound
+  long-form design plan under `.cyber/design_plans/` (file facts, symbols,
+  plan references, typed NODATA), and architecture planning expands work
+  through plans rather than ad-hoc edits.
+- **Parallel sessions:** `--conductor-dag` executes the release plan as a
+  `SessionDag` with durable session IDs and `max_parallel` independent
+  pipeline/act/audit/retool/planning nodes; the engineering pool runs up to
+  `engineering_workers` tasks concurrently. Shared world-state mutations are
+  serialized under the state lock, while pipeline/act work runs outside it.
+- **Durable context/memory:** session-bus and universal-memory stores are
+  created on first use when their paths are supplied; planning context reads
+  all four sources (project memory, session bus, universal memory, workspace
+  index) and `W7` sync publishes cycle outcomes back so later cycles can reuse
+  them. An absent/unreadable source remains typed `NODATA:<reason>`.
+- **Multi-file goals:** a goal row whose `target_file` column contains
+  semicolon/comma-separated paths (`src/a.cpp;src/b.cpp`) is fanned out at
+  goal-store import into one goal and one WorkItem per component
+  (`<goal-id>`, `<goal-id>::f2`, ...), each carrying the shared statement and
+  the sibling component marker. The Conductor can schedule the sibling
+  components as parallel DAG nodes in one release wave, and each component
+  keeps its own P0-P6 receipts and sealing boundary.
+- **Verification:** a live campaign log shows `session_bus ... status=ready`,
+  `universal_memory ... status=ready`, `planning_context ... session_bus=...
+  universal_memory=... workspace=...`, `conductor_dag enabled=1 ...
+  max_parallel=4`, and `meta_goals loaded` counts including the multi-file
+  children; every claimed capability still requires its receipt.
+
