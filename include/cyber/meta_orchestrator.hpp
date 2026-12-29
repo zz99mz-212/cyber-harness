@@ -5,6 +5,7 @@
 #include "cyber/freedom.hpp"
 #include "cyber/engineering_pool.hpp"
 #include "cyber/homeostatic_governor.hpp"
+#include "cyber/model_escalation.hpp"
 #include "cyber/pareto_governor.hpp"
 #include "cyber/session_dag.hpp"
 #include "cyber/target_oracle.hpp"
@@ -165,6 +166,11 @@ struct WorkItem {
     std::string statement;
     std::string owning_plan;
     std::string master_plane;
+    /* Model override applied on a local escalation: when non-empty the runner
+     * dispatches this work strictly to this model (ProviderPool strict
+     * preference) instead of the task-class default, and the pipeline never
+     * silently falls back to the original model for this item. */
+    std::string model_override;
 };
 
 /* ============================================================================
@@ -1368,6 +1374,26 @@ public:
     void set_context_sources(ContextSourceConfig sources);
     ContextAssembly assemble_context(const Goal& goal) const;
 
+    /* Model-escalation queue: when enabled, work that exhausts its local
+     * repair/attempt budget (or is parked/retired for synthesis-quality
+     * refusal) is queued for the next strictly-better model in the catalog
+     * instead of being silently abandoned. The persistent queue is loaded on
+     * configuration and applied to matching WorkItems at the start of every
+     * run_once, restoring overrides across restarts. Returns false with a
+     * typed NODATA error when the catalog or queue cannot be loaded; the
+     * legacy (no-escalation) policy is kept in that case. */
+    bool set_escalation_config(EscalationConfig config, std::string* err = nullptr);
+    const EscalationConfig& escalation_config() const noexcept {
+        return escalation_config_;
+    }
+    const std::vector<EscalationEntry>& escalations() const noexcept {
+        return escalation_entries_;
+    }
+    /* Applies pending/claimed/exhausted entries from the persistent queue to
+     * the matching WorkItems. Returns human-readable transition notes (each
+     * also appended to the ledger). */
+    std::vector<std::string> apply_model_escalations(WorldState& state);
+
     /* Bound on the FCE working set (graph items) selected per decision.
      * Defaults to 64; 0 falls back to the default. */
     void set_context_max_items(std::size_t items);
@@ -1650,6 +1676,16 @@ private:
     std::size_t                           homeostasis_receipts_ = 0;
     cyber::storage::FrontierWalStore*     frontier_wal_ = nullptr;
     cyber::control::HomeostaticGovernor   governor_;
+    /* Model escalation state. The catalog is loaded once at configuration
+     * time; the queue is persisted after every transition. */
+    EscalationConfig              escalation_config_;
+    std::vector<CatalogModel>     escalation_catalog_;
+    std::vector<EscalationEntry>  escalation_entries_;
+    bool                          escalation_io_ok_ = false;
+    std::string                   escalation_io_nodata_;
+    bool try_escalate_decision(WorldState& state, MetaDecision& d,
+                               std::string* goal_id_out = nullptr);
+    bool persist_escalations();
 };
 
 /* Turns a gate rejection into the concrete next instruction for the model.

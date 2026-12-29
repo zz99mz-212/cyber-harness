@@ -5387,6 +5387,41 @@ bool recover_truncated_fragment(const std::string& fragment,
     return true;
 }
 
+bool recover_trailing_extra_closing_brace(const std::string& fragment,
+                                          std::string* recovered_out,
+                                          std::string* note_out) {
+    if (recovered_out == nullptr) return false;
+    recovered_out->clear();
+    if (note_out != nullptr) note_out->clear();
+    std::string text = fragment;
+    while (!text.empty() &&
+           (text.back() == ' ' || text.back() == '\t' || text.back() == '\r' ||
+            text.back() == '\n')) {
+        text.pop_back();
+    }
+    if (text.empty() || text.back() != '}') return false;
+    std::string why;
+    if (delimiter_balance(text, &why)) return false;
+    if (why != "unbalanced-closing-brace") return false;
+    text.pop_back();
+    while (!text.empty() &&
+           (text.back() == ' ' || text.back() == '\t' || text.back() == '\r' ||
+            text.back() == '\n')) {
+        text.pop_back();
+    }
+    if (text.empty()) return false;
+    std::string again;
+    if (!delimiter_balance(text, &again)) return false;
+    const FragmentScan scan = scan_fragment(text);
+    if (!scan.has_complete || scan.negative || !scan.open_stack.empty() ||
+        scan.in_literal) {
+        return false;
+    }
+    recovered_out->swap(text);
+    if (note_out != nullptr) *note_out = "dropped-trailing-extra-closing-brace";
+    return true;
+}
+
 size_t target_body_line_count(const std::string& source, const std::string& symbol) {
     size_t open = 0;
     size_t close = 0;
@@ -5471,7 +5506,8 @@ SpliceResult assemble_candidate_translation_unit(const std::string& baseline_cod
         if (!delimiter_balance(text, &balance)) {
             std::string recovered;
             std::string note;
-            if (recover_truncated_fragment(text, &recovered, &note)) {
+            if (recover_truncated_fragment(text, &recovered, &note) ||
+                recover_trailing_extra_closing_brace(text, &recovered, &note)) {
                 text = std::move(recovered);
                 out.recovered = true;
                 out.recovery = std::move(note);
@@ -5509,7 +5545,8 @@ SpliceResult assemble_candidate_translation_unit(const std::string& baseline_cod
     if (!delimiter_balance(body, &balance_reason)) {
         std::string recovered;
         std::string note;
-        if (!recover_truncated_fragment(body, &recovered, &note)) {
+        if (!recover_truncated_fragment(body, &recovered, &note) &&
+            !recover_trailing_extra_closing_brace(body, &recovered, &note)) {
             out.reason = "NODATA:unbalanced-body:" + balance_reason;
             return out;
         }
@@ -5643,11 +5680,12 @@ uint32_t mcts_simulations_for_depth(double depth) noexcept {
 }
 
 uint32_t bounded_repair_rounds(int configured, double depth) noexcept {
-    const uint32_t base = configured <= 0 ? 0u : static_cast<uint32_t>(configured);
-    if (!(depth > 0.0) || !std::isfinite(depth)) return base;
-    const uint32_t cap = static_cast<uint32_t>(
-        std::clamp(std::floor(depth), kSearchDepthMin, kSearchDepthMax));
-    return std::min(base, cap);
+    (void)depth;
+    /* Repair rounds are an engineering-repair budget, not an MCTS tree depth:
+     * decouple them so a low homeostatic search depth cannot silently truncate
+     * the configured compiler-in-the-loop repair budget. Safety bound is 32. */
+    if (configured <= 0) return 0u;
+    return std::min<uint32_t>(static_cast<uint32_t>(configured), 32u);
 }
 
 double local_round_temperature(const SearchTuning& tuning, int round) noexcept {
@@ -9748,9 +9786,10 @@ CycleResult AutonomousPipeline::run_cycle(const CycleRequest& req) {
                 break;
             }
             rr.round = static_cast<uint32_t>(repair_round);
-            rr.strategy = repair_round == 1 ? RepairStrategy::BodyDiff
-                          : repair_round == 2 ? RepairStrategy::WholeFunction
-                                              : RepairStrategy::FullTranslationUnit;
+            const uint32_t strategy_slot = (rr.round - 1u) % 3u;
+            rr.strategy = strategy_slot == 0 ? RepairStrategy::BodyDiff
+                          : strategy_slot == 1 ? RepairStrategy::WholeFunction
+                                               : RepairStrategy::FullTranslationUnit;
             rr.strict = repair_round > 1;
             rr.requirement = repair_requirement(rr.strategy, rr.strict);
             /* M1 typed counterexample feedback into bounded repair. */

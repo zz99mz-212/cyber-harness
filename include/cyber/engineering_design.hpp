@@ -97,6 +97,14 @@ DesignPlan synthesize_design_plan(const DesignGoal& goal, const DesignEvidence& 
 bool write_design_plan(const std::string& repo_root, const DesignPlan& plan,
                        std::string* out_path = nullptr, std::string* err = nullptr);
 
+/* Compact engineering contract extracted from a persisted design-plan markdown
+ * for injection into synthesis/repair prompts: thesis, architecture
+ * boundaries, failure modes/cut-wires, P0-P6 phases, verification/oracle plan
+ * and traceability. Bounded to max_bytes; deterministic; empty input returns
+ * empty. This is still a plan excerpt, never a receipt or execution claim. */
+std::string design_plan_engineering_brief(std::string_view markdown,
+                                          std::size_t max_bytes = 7000);
+
 std::string design_plan_filename(const DesignPlan& plan);
 std::string slugify(std::string_view text, std::size_t max_len = 40);
 

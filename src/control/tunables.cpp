@@ -580,7 +580,7 @@ void declare_harness_tunables(TunableRegistry& reg) {
          64.0, 8.0, 256.0},
         {"seal.repair_rounds", "seal", "rounds",
          "Repair rounds after a rejected candidate before the cycle gives up.",
-         3.0, 0.0, 16.0},
+         12.0, 0.0, 32.0},
         {"seal.allow_unsealed", "seal", "bool",
          "When 1, a non-sealed cycle continues (recorded UNSEALED) instead of stopping.",
          0.0, 0.0, 1.0},

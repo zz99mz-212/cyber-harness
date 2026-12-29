@@ -49,6 +49,7 @@
 #include "cyber/tunables.hpp"
 #include "cyber/self_model.hpp"
 #include "cyber/engineering_pool.hpp"
+#include "cyber/engineering_design.hpp"
 #include "cyber/project_context.hpp"
 #include "cyber/research_phase.hpp"
 #include "cyber/agent_db_ingest.hpp"
@@ -746,7 +747,8 @@ PooledReply dispatch_model_call(cyber::fleet::ProviderPool* pool,
                                 const std::string& fallback_model,
                                 const std::string& json_schema_grammar = {},
                                 const cyber::fleet::ForagePlan* forage_plan = nullptr,
-                                int max_tokens = 2048) {
+                                int max_tokens = 2048,
+                                bool strict_model = false) {
     /* U17 transport gate. ProviderPool::dispatch_all() enforces the rung too,
      * but this function has a no-pool path that calls the provider transport
      * directly: gate it here so no path reaches a model outside the rung. */
@@ -787,9 +789,10 @@ PooledReply dispatch_model_call(cyber::fleet::ProviderPool* pool,
     dispatch.json_schema_grammar = json_schema_grammar;
     dispatch.max_tokens = max_tokens;
     /* Explicit operator/affinity model: the pool still owns ranking and every
-     * privacy/ZDR/context gate; it only prefers this model when it survives
-     * those gates as a feasible choice. */
+     * privacy/ZDR/context gate; strict_model narrows to this exact model
+     * (escalation), otherwise it only prefers it when it survives the gates. */
     dispatch.preferred_model = fallback_model;
+    dispatch.strict_preferred_model = strict_model;
 
     std::mutex  capture_mutex;
     std::string captured_content;
@@ -924,11 +927,13 @@ PooledSampler make_pooled_sampler(cyber::fleet::ProviderPool* pool,
                                   std::string task_class, std::string fallback_model,
                                   ReplyValidator validate,
                                   std::string* last_provider = nullptr,
-                                  std::string json_schema_grammar = {}) {
+                                  std::string json_schema_grammar = {},
+                                  bool strict_model = false) {
     return [pool, registry, task_class = std::move(task_class),
             fallback_model = std::move(fallback_model),
             validate = std::move(validate), last_provider,
-            json_schema_grammar = std::move(json_schema_grammar)](
+            json_schema_grammar = std::move(json_schema_grammar),
+            strict_model](
                const std::vector<cyber::fleet::SubqMessage>& messages,
                const cyber::fleet::SubqChatOptions& opts) -> cyber::fleet::SubqChatResult {
         uint64_t context_tokens = 0;
@@ -937,7 +942,8 @@ PooledSampler make_pooled_sampler(cyber::fleet::ProviderPool* pool,
         }
         const PooledReply reply = dispatch_model_call(
             pool, registry, task_class, messages, context_tokens, validate,
-            fallback_model, json_schema_grammar, nullptr, opts.max_tokens);
+            fallback_model, json_schema_grammar, nullptr, opts.max_tokens,
+            strict_model);
         if (last_provider != nullptr) *last_provider = reply.provider;
         return as_subq_result(reply);
     };
@@ -1672,7 +1678,7 @@ inline std::string attempt_diagnosis(int attempt, std::string_view finish_reason
  * instead of a provider-wide 16k constant. Any other empty finish retries with
  * a tightened prompt. No random seed is involved. */
 
-constexpr int kMaxAttempts = 3;
+constexpr int kMaxAttempts = 5;
 /* Task needs, not provider ceilings: derive_token_budget() clamps them to the
  * selected model's own limits. */
 constexpr int kSynthesisTaskNeedTokens   = 4096;
@@ -3073,13 +3079,13 @@ cyber::pipeline::SynthesisCandidateInput make_offline_candidate(
 cyber::pipeline::HoleSynthesizerCallback make_subq_hole_synthesizer(
     std::string model, std::string symbol, std::string rel_file, std::string compile_cmd,
     cyber::meta::ContextBudget budget, std::string goal_statement = {},
-    std::string plan_id = {}) {
+    std::string plan_id = {}, bool strict_model = false) {
     const cyber::meta::PromptCaps caps = cyber::meta::synthesis_prompt_caps(budget);
     const cyber::pipeline::GoalPromptContract prompt_contract =
         cyber::pipeline::goal_prompt_contract(goal_statement, plan_id);
     return [model = std::move(model), symbol = std::move(symbol),
             rel_file = std::move(rel_file), compile_cmd = std::move(compile_cmd), caps,
-            goal_statement = std::move(goal_statement), prompt_contract,
+            goal_statement = std::move(goal_statement), prompt_contract, strict_model,
             retry_budget = subq_retry::derive_token_budget(budget.usable_tokens)](
                const cyber::kg::CognitivePacket& packet, const std::string& hns_id,
                const cyber::pipeline::HoleSynthesisRequest& hole)
@@ -3138,7 +3144,7 @@ cyber::pipeline::HoleSynthesizerCallback make_subq_hole_synthesizer(
         std::string hole_provider;
         const PooledSampler sampler = make_pooled_sampler(
             stack.pool.get(), stack.registry, cyber::pipeline::modelplane::kTaskSynthesis,
-            model, validate_code_reply, &hole_provider);
+            model, validate_code_reply, &hole_provider, std::string{}, strict_model);
         cand.model_provider = hole_provider.empty() ? std::string("cyber_llama")
                                                     : hole_provider;
         cyber::fleet::SubqChatOptions opts;
@@ -3282,6 +3288,10 @@ struct PipelineCycleOptions {
     std::string                     goal;
     std::string                     goal_id;
     std::string                     master_plane;
+    /* Strict model pin carried from an escalated WorkItem: every synthesis,
+     * repair and hole call for this cycle must use `model` (ProviderPool
+     * strict preferred_model), never the task-class default. */
+    bool                            strict_model = false;
 };
 
 /* Shared target-repo oracle options. Both the one-shot pipeline cycle and the
@@ -3344,6 +3354,44 @@ void apply_work_contract_to_options(const cyber::meta::WorkItem& w,
     if (!goal_id.empty()) o.goal_id = goal_id;
     if (!owning_plan.empty()) o.plan_id = owning_plan;
     if (!master_plane.empty()) o.master_plane = master_plane;
+    /* Injects the persisted deep design plan for this goal into the operator
+     * brief, bounded; synthesis/repair prompts then engineer against it. */
+    if (!o.repo_root.empty()) {
+        std::string plan_id = goal_id;
+        if (plan_id.empty() && !o.goal_id.empty()) plan_id = o.goal_id;
+        if (!plan_id.empty()) {
+            cyber::design::DesignPlan key;
+            key.plan_id = plan_id;
+            const std::filesystem::path design_path =
+                std::filesystem::path(o.repo_root) / ".cyber" / "design_plans" /
+                cyber::design::design_plan_filename(key);
+            auto read_all = [](const std::filesystem::path& p) {
+                std::ifstream in(p, std::ios::binary);
+                if (!in) return std::string{};
+                in.seekg(0, std::ios::end);
+                const std::streamoff size = in.tellg();
+                if (size <= 0) return std::string{};
+                const std::size_t cap = static_cast<std::size_t>(
+                    std::min<std::streamoff>(size, 1024 * 1024));
+                in.seekg(0, std::ios::beg);
+                std::string text(cap, '\0');
+                in.read(text.data(), static_cast<std::streamsize>(cap));
+                text.resize(static_cast<std::size_t>(in.gcount()));
+                return text;
+            };
+            const std::string design_md = read_all(design_path);
+            if (!design_md.empty()) {
+                const std::string excerpt =
+                    cyber::design::design_plan_engineering_brief(design_md, 7000);
+                if (!excerpt.empty()) {
+                    if (!o.brief.empty()) o.brief += "\n\n";
+                    o.brief += "DESIGN PLAN (" + design_path.string() +
+                               ", sha256=" + cyber::core::sha256_hex(design_md) +
+                               "):\n" + excerpt + "\n";
+                }
+            }
+        }
+    }
     if (!statement.empty()) {
         o.goal = statement;
         if (!o.brief.empty()) o.brief += "\n\n";
@@ -3609,6 +3657,7 @@ int run_pipeline_cycle_once(const PipelineCycleOptions& opt, const char* argv0,
             (std::filesystem::path(opt.repo_root) / opt.target).string();
         const std::string baseline   = read_text_file(abs_target_file);
         const std::string model      = opt.model;
+        const bool        strict_model = opt.strict_model;
         const std::string symbol     = opt.symbol;
         const std::string rel_file   = opt.target;
         const std::string brief      = opt.brief;
@@ -3617,7 +3666,7 @@ int run_pipeline_cycle_once(const PipelineCycleOptions& opt, const char* argv0,
                 ? req.compile_cmd_template
                 : (opt.compile_cmd.empty() ? std::string("g++ -std=c++23 -fsyntax-only -Iinclude {SRC}")
                                            : opt.compile_cmd);
-        req.synthesizer = [baseline, model, symbol, rel_file, brief, compile_cmd,
+        req.synthesizer = [baseline, model, strict_model, symbol, rel_file, brief, compile_cmd,
                            synth_caps,
                            must_preserve = opt.must_preserve,
                            graph_nodata = opt.graph_nodata,
@@ -3742,7 +3791,7 @@ int run_pipeline_cycle_once(const PipelineCycleOptions& opt, const char* argv0,
             const PooledSampler sampler = make_pooled_sampler(
                 provider_pool, provider_registry,
                 cyber::pipeline::modelplane::kTaskSynthesis, model, validate_code_reply,
-                &last_provider);
+                &last_provider, std::string{}, strict_model);
             /* Conversation state for retries and bounded continuation turns.
              * It is carried ACROSS attempts: a retry continues the same
              * conversation (prior answer + reasoning) instead of rebuilding a
@@ -3960,7 +4009,7 @@ int run_pipeline_cycle_once(const PipelineCycleOptions& opt, const char* argv0,
         /* Repair synthesizer: feeds the real compiler/test diagnostics and the
          * previous attempt back to SubQ, then lets the same AST-hole + compile
          * + test gate re-verify the result. Never fabricates a candidate. */
-        req.repair_synthesizer = [baseline, model, symbol, rel_file, brief, compile_cmd,
+        req.repair_synthesizer = [baseline, model, strict_model, symbol, rel_file, brief, compile_cmd,
                                   repair_caps, provider_pool, provider_registry,
                                   seal_prompt_mutation, seal_prompt_reason,
                                   seal_prompt_attempt, seal_prompt_max,
@@ -3976,7 +4025,7 @@ int run_pipeline_cycle_once(const PipelineCycleOptions& opt, const char* argv0,
             const PooledSampler sampler = make_pooled_sampler(
                 provider_pool, provider_registry,
                 cyber::pipeline::modelplane::kTaskRepair, model, validate_code_reply,
-                &repair_provider);
+                &repair_provider, std::string{}, strict_model);
             /* Locate the original and previous bodies once: they drive both
              * the no-op diagnosis and the normalizing repair-no-change gate. */
             size_t sig_start = 0, body_open = 0, def_end = 0;
@@ -4239,7 +4288,7 @@ int run_pipeline_cycle_once(const PipelineCycleOptions& opt, const char* argv0,
         req.hole_synthesizer = make_subq_hole_synthesizer(
             model, symbol, rel_file,
             req.compile_cmd_template.empty() ? compile_cmd : req.compile_cmd_template,
-            opt.context_budget, goal_statement, req.plan_id);
+            opt.context_budget, goal_statement, req.plan_id, strict_model);
         if (req.compile_cmd_template.empty()) {
             req.compile_cmd_template =
                 "g++ -std=c++23 -fsyntax-only -Iinclude {SRC}";
@@ -5500,6 +5549,12 @@ void print_usage(std::ostream& out) {
         "  --target FILE --symbol NAME  pipeline target (with --pipeline-cycle)\n"
         "  --offline-synth              deterministic offline synthesizer\n"
         "  --design-probe               print the offline design pass for --target/--symbol\n"
+        "  --model-catalog FILE         escalation model catalog TSV (default\n"
+        "                               <harness-root>/config/model_catalog.tsv)\n"
+        "  --model-escalation-queue FILE persistent escalation queue TSV (default beside\n"
+        "                               the meta goal store)\n"
+        "  --model-escalation-current NAME current model name for catalog ranking\n"
+        "  --no-model-escalation        cut-wire for the escalation queue\n"
         "  --allow-unsealed             permit an unsealed pipeline cycle\n"
         "  --no-research-phase          skip research/planning before engineering\n"
         "  --record-tape FILE           record the U11 execution-tape seams\n"
@@ -5680,6 +5735,14 @@ int main(int argc, char** argv) {
     std::string mag_path;
     std::string meta_goals_path;
     std::string meta_store_path = ".cyber/goals.db";
+    /* Model-escalation wiring: work that exhausts local repair/attempt budget
+     * is queued for the next strictly-better catalog model instead of being
+     * abandoned. Defaults derive the catalog from harness_root and the queue
+     * from the goal-store directory; --no-model-escalation is the cut-wire. */
+    bool        model_escalation_enabled = true;
+    std::string model_catalog_path;
+    std::string model_escalation_queue_path;
+    std::string model_escalation_current_model;
     std::string meta_brief_path;
     /* Invention-stack sources. Each is optional; an absent one is a typed
      * NODATA in the ideation ledger line, never a failure. */
@@ -5787,6 +5850,14 @@ int main(int argc, char** argv) {
         } else if (arg == "--meta-store" && i + 1 < argc) {
             meta_store_path = argv[++i];
             store_given = true;
+        } else if (arg == "--no-model-escalation") {
+            model_escalation_enabled = false;
+        } else if (arg == "--model-catalog" && i + 1 < argc) {
+            model_catalog_path = argv[++i];
+        } else if (arg == "--model-escalation-queue" && i + 1 < argc) {
+            model_escalation_queue_path = argv[++i];
+        } else if (arg == "--model-escalation-current" && i + 1 < argc) {
+            model_escalation_current_model = argv[++i];
         } else if (arg == "--meta-brief" && i + 1 < argc) {
             meta_brief_path = argv[++i];
         } else if (arg == "--meta-corpus" && i + 1 < argc) {
@@ -7368,6 +7439,12 @@ int main(int argc, char** argv) {
                 if (!w.compile_cmd.empty()) o.compile_cmd = w.compile_cmd;
                 if (!w.test_cmd.empty()) o.test_cmd = w.test_cmd;
                 if (!w.bench_cmd.empty()) o.bench_cmd = w.bench_cmd;
+                /* Escalated work (local model exhausted) runs strictly on the
+                 * better catalog model; no silent fallback to the original. */
+                if (!w.model_override.empty()) {
+                    o.model = w.model_override;
+                    o.strict_model = true;
+                }
                 if (orch_ptr != nullptr) {
                     const cyber::meta::HomeostasisKnobs& k = orch_ptr->homeostasis_knobs();
                     const bool temp_ok = orch_ptr->homeostasis_temperature_applicable();
@@ -7593,6 +7670,47 @@ int main(int argc, char** argv) {
              * governed envelope built at startup (policy + approval hook). */
             orch.set_actuator(&freedom);
             orch.set_engineering_pool(&engineering_pool);
+
+            /* Model escalation: local work that truly cannot pass is queued
+             * for the next better model in the operator catalog. The router
+             * must serve the catalog model on demand (no exclusive pin). */
+            if (model_escalation_enabled) {
+                cyber::meta::EscalationConfig ecfg;
+                ecfg.enabled = true;
+                ecfg.catalog_path = !model_catalog_path.empty()
+                                        ? model_catalog_path
+                                        : (std::filesystem::path(harness_root) / "config" /
+                                           "model_catalog.tsv")
+                                              .string();
+                const std::filesystem::path qparent =
+                    std::filesystem::path(meta_store_path).parent_path();
+                ecfg.queue_path = !model_escalation_queue_path.empty()
+                                      ? model_escalation_queue_path
+                                      : (qparent / "model_escalations.tsv").string();
+                ecfg.current_model = !model_escalation_current_model.empty()
+                                         ? model_escalation_current_model
+                                         : pipeline_model;
+                ecfg.min_context_tokens =
+                    context_budget.usable_tokens > 0 ? context_budget.usable_tokens
+                                                     : 16384;
+                std::string ec_err;
+                const bool ec_ok = orch.set_escalation_config(ecfg, &ec_err);
+                std::cout << "model_escalation enabled=" << (ec_ok ? 1 : 0)
+                          << " catalog=" << ecfg.catalog_path
+                          << " queue=" << ecfg.queue_path
+                          << " current_model="
+                          << (ecfg.current_model.empty() ? std::string("NODATA:unset")
+                                                         : ecfg.current_model)
+                          << " min_context=" << ecfg.min_context_tokens
+                          << " entries=" << orch.escalations().size()
+                          << " status="
+                          << (ec_ok ? std::string("ok")
+                                    : (ec_err.empty() ? std::string("NODATA:disabled")
+                                                      : ec_err))
+                          << "\n";
+            } else {
+                std::cout << "model_escalation enabled=0 cutwire=operator\n";
+            }
 
             /* Planning context sources: all optional, each absence typed. */
             {

@@ -125,7 +125,7 @@ struct PipelineConfig {
     CyberSpscRing*               telemetry_ring = nullptr;
     cyber::fleet::LmStudioConfig lmstudio_config;
     bool                         lmstudio_config_explicit = false;
-    int                          max_repair_rounds = 3;
+    int                          max_repair_rounds = 12;
     int                          local_hour_24_override = -1; /* -1 => live current_local_hour_24() */
     double                       gpu_temp_c_override = -1.0;  /* <0 => live read_hwmon_gpu_temp_c() */
     bool                         check_vram_guard = true;

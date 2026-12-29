@@ -566,6 +566,26 @@ int main() {
               "empty-evidence plan remains DESIGN-ONLY and long-form");
     }
 
+    // 7. Compact engineering brief extracts the actionable plan sections only.
+    {
+        const std::string brief =
+            cyber::design::design_plan_engineering_brief(plan.markdown, 4096);
+        check(!brief.empty() && brief.size() <= 4300,
+              "engineering brief is bounded and non-empty");
+        check(contains(brief, "Engineering thesis") &&
+                  contains(brief, "Architecture design") &&
+                  contains(brief, "Failure modes") &&
+                  contains(brief, "Implementation phases") &&
+                  contains(brief, "Verification & oracle plan"),
+              "engineering brief carries the engineering/R&D sections");
+        check(!contains(brief, "Grounded current-state evidence"),
+              "engineering brief omits the bulk evidence table");
+        check(cyber::design::design_plan_engineering_brief(plan.markdown, 4096) == brief,
+              "engineering brief is deterministic");
+        check(cyber::design::design_plan_engineering_brief("", 4096).empty(),
+              "engineering brief is empty for empty markdown");
+    }
+
     fs::remove_all(base, ec);
     if (failures != 0) {
         std::printf("\n%d failure(s)\n", failures);

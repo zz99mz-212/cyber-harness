@@ -591,6 +591,83 @@ std::string design_plan_filename(const DesignPlan& plan) {
     return slug + "-" + digest.substr(0, 8) + ".md";
 }
 
+std::string design_plan_engineering_brief(std::string_view markdown, std::size_t max_bytes) {
+    if (markdown.empty() || max_bytes == 0) return {};
+    static constexpr const char* kWanted[] = {
+        "Engineering thesis",
+        "Architecture design",
+        "Interfaces & data contracts",
+        "Failure modes",
+        "Implementation phases",
+        "Verification & oracle plan",
+        "Traceability & coverage",
+    };
+    const auto wanted = [&](std::string_view heading) {
+        for (const char* needle : kWanted) {
+            if (heading.find(needle) != std::string_view::npos) return true;
+        }
+        return false;
+    };
+    struct Section {
+        std::string heading;
+        std::string body;
+    };
+    std::vector<Section> sections;
+    std::string line;
+    std::istringstream in{std::string(markdown)};
+    bool keep = false;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.size() >= 3 && line[0] == '#' && line[1] == '#' && line[2] == ' ') {
+            keep = wanted(std::string_view(line).substr(3));
+            if (keep) {
+                sections.push_back(Section{});
+                sections.back().heading = line;
+                sections.back().body = line + "\n";
+            }
+            continue;
+        }
+        if (keep && !sections.empty()) {
+            sections.back().body += line;
+            sections.back().body.push_back('\n');
+        }
+    }
+    if (sections.empty()) return {};
+    const std::size_t per_section =
+        std::max<std::size_t>(1, max_bytes / sections.size());
+    std::string out;
+    for (const Section& section : sections) {
+        std::size_t used = 0;
+        std::istringstream body_in{section.body};
+        std::string body_line;
+        bool truncated = false;
+        std::string part;
+        while (std::getline(body_in, body_line)) {
+            const std::size_t need = body_line.size() + 1;
+            if (used + need > per_section) {
+                truncated = true;
+                break;
+            }
+            part += body_line;
+            part.push_back('\n');
+            used += need;
+        }
+        if (part.empty()) {
+            part = section.heading;
+            if (part.size() > per_section) part.resize(per_section);
+            part.push_back('\n');
+        } else if (truncated) {
+            static constexpr std::string_view kNote = "[excerpt truncated]\n";
+            if (part.size() + kNote.size() <= per_section) part.append(kNote);
+        }
+        if (!out.empty()) out.push_back('\n');
+        out += part;
+    }
+    while (!out.empty() && out.back() == '\n') out.pop_back();
+    if (out.size() > max_bytes) out.resize(max_bytes);
+    return out;
+}
+
 /* ============================================================================
  * gather_evidence
  * ========================================================================== */

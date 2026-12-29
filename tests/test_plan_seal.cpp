@@ -213,7 +213,7 @@ void test_dials_follow_evidence_and_bounds() {
         if (it != dials.end()) {
             check(it->value > 3.0, "dial raises the value");
             check(it->value >= it->min && it->value <= it->max, "dial stays in bounds");
-            check(it->max == 16.0 && it->min == 0.0, "dial cites registry bounds");
+            check(it->max == 32.0 && it->min == 0.0, "dial cites registry bounds");
             check(it->why.find("t4/splice=6") != std::string::npos,
                   "dial cites the census numbers that motivated it");
         }

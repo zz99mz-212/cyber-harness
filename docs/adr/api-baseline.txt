@@ -8110,6 +8110,7 @@ include/cyber/energy_verifier.hpp	var	cyber::energy::TextVerifierSpec::count_nod
 include/cyber/energy_verifier.hpp	var	cyber::energy::TextVerifierSpec::forbidden_tokens	std::vector<std::string>
 include/cyber/energy_verifier.hpp	var	cyber::energy::TextVerifierSpec::max_bytes	std::size_t
 include/cyber/energy_verifier.hpp	var	cyber::energy::TextVerifierSpec::required_tokens	std::vector<std::string>
+include/cyber/engineering_design.hpp	func	cyber::design::design_plan_engineering_brief	std::string (std::string_view,std::size_t)
 include/cyber/engineering_design.hpp	func	cyber::design::design_plan_filename	std::string (const DesignPlan&)
 include/cyber/engineering_design.hpp	func	cyber::design::gather_evidence	DesignEvidence (const DesignGoal&,const std::string&,const DesignOptions&)
 include/cyber/engineering_design.hpp	func	cyber::design::slugify	std::string (std::string_view,std::size_t)
@@ -19940,6 +19941,7 @@ include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::act	cybe
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::append_ledger_line	uint64_t (const std::string&)
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::apply_amendment	bool (WorldState&,const GoalAmendment&,std::string*)
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::apply_ideation_delta	std::vector<std::string> (WorldState&,const cyber::invent::ArchitectureDelta&,std::string*)
+include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::apply_model_escalations	std::vector<std::string> (WorldState&)
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::apply_outcome	void (WorldState&,const std::string&,const MetaCycleOutcome&,const cyber::arch::MacroArchGraph*)
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::assemble_context	ContextAssembly (const Goal&) const
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::audit_goals	std::vector<GoalAuditFinding> (const WorldState&,const cyber::arch::MacroArchGraph*,const std::string&) const
@@ -19947,6 +19949,8 @@ include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::bandit_c
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::discover	DiscoveryResult (const DiscoveryRequest&)
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::enqueue_conductor_action	void (std::string,std::string,std::string,std::string)
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::enqueue_conductor_node	void (ConductorNodeSpec)
+include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::escalation_config	const EscalationConfig& () const noexcept
+include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::escalations	const std::vector<EscalationEntry>& () const noexcept
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::execute_conductor_act	ConductorNodeOutcome (const ConductorNodeSpec&)
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::expand_from_architecture	size_t (WorldState&,const cyber::arch::MacroArchGraph&)
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::expand_goal_plans	std::vector<GoalPlanStep> (WorldState&)
@@ -19968,6 +19972,7 @@ include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::last_hom
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::ledger	const std::vector<std::string>& () const noexcept
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::mine_goals_from_mag	std::vector<std::string> (WorldState&,const cyber::arch::MacroArchGraph&)
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::park_exhausted_goals	std::vector<std::string> (WorldState&,const cyber::arch::MacroArchGraph*)
+include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::persist_escalations	bool ()
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::record	uint64_t (const MetaDecision&,const std::string&,const std::string&)
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::replay	bool (std::vector<std::string>*) const
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::requirement_from_work_id	std::string (const std::string&)
@@ -19981,6 +19986,7 @@ include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::set_cont
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::set_context_sources	void (ContextSourceConfig)
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::set_deliberator	void (Deliberator)
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::set_engineering_pool	void (cyber::control::EngineeringPool*)
+include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::set_escalation_config	bool (EscalationConfig,std::string*)
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::set_frontier_wal	void (cyber::storage::FrontierWalStore*) noexcept
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::set_goal_planning_limits	void (GoalPlanningLimits)
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::set_head_sha	void (std::string)
@@ -19992,6 +19998,7 @@ include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::set_upgr
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::step	MetaDecision (const WorldState&,const cyber::arch::MacroArchGraph*,uint64_t) const
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::step_impl	MetaDecision (const WorldState&,const cyber::arch::MacroArchGraph*,uint64_t,const std::string&) const
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::synthesize_goal_design_plans	std::size_t (WorldState&)
+include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::try_escalate_decision	bool (WorldState&,MetaDecision&,std::string*)
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::OracleResolutionCache::OracleResolutionCache	(std::size_t)
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::OracleResolutionCache::clear	void ()
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::OracleResolutionCache::key	std::string (const std::string&,const std::string&)
@@ -20375,6 +20382,11 @@ include/cyber/meta_orchestrator.hpp	var	cyber::meta::MetaOrchestrator::context_s
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::MetaOrchestrator::deliberator_	Deliberator
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::MetaOrchestrator::design_plan_signatures_	std::map<std::string, std::string>
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::MetaOrchestrator::engineering_pool_	cyber::control::EngineeringPool*
+include/cyber/meta_orchestrator.hpp	var	cyber::meta::MetaOrchestrator::escalation_catalog_	std::vector<CatalogModel>
+include/cyber/meta_orchestrator.hpp	var	cyber::meta::MetaOrchestrator::escalation_config_	EscalationConfig
+include/cyber/meta_orchestrator.hpp	var	cyber::meta::MetaOrchestrator::escalation_entries_	std::vector<EscalationEntry>
+include/cyber/meta_orchestrator.hpp	var	cyber::meta::MetaOrchestrator::escalation_io_nodata_	std::string
+include/cyber/meta_orchestrator.hpp	var	cyber::meta::MetaOrchestrator::escalation_io_ok_	bool
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::MetaOrchestrator::frontier_wal_	cyber::storage::FrontierWalStore*
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::MetaOrchestrator::goal_planning_limits_	GoalPlanningLimits
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::MetaOrchestrator::governor_	cyber::control::HomeostaticGovernor
@@ -20491,6 +20503,7 @@ include/cyber/meta_orchestrator.hpp	var	cyber::meta::WorkItem::id	std::string
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::WorkItem::last_failure_class	std::string
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::WorkItem::last_reason	std::string
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::WorkItem::master_plane	std::string
+include/cyber/meta_orchestrator.hpp	var	cyber::meta::WorkItem::model_override	std::string
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::WorkItem::owning_plan	std::string
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::WorkItem::repeated_failures	uint32_t
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::WorkItem::state	WorkState
@@ -21154,6 +21167,43 @@ include/cyber/model_building_data_plane.hpp	var	cyber::build::WorkspaceProject::
 include/cyber/model_building_data_plane.hpp	var	cyber::build::WorkspaceProject::repo_uid	std::string
 include/cyber/model_building_data_plane.hpp	var	cyber::build::WorkspaceProject::rights	SourceRights
 include/cyber/model_building_data_plane.hpp	var	cyber::build::WorkspaceProject::transfer_ledger_entry	bool
+include/cyber/model_escalation.hpp	func	cyber::meta::find_escalation_for_work	EscalationEntry* (std::vector<EscalationEntry>&,const std::string&,const std::string&)
+include/cyber/model_escalation.hpp	func	cyber::meta::load_escalation_queue	bool (const std::string&,std::vector<EscalationEntry>*,std::string*)
+include/cyber/model_escalation.hpp	func	cyber::meta::load_model_catalog	bool (const std::string&,std::vector<CatalogModel>*,std::string*)
+include/cyber/model_escalation.hpp	func	cyber::meta::save_escalation_queue	bool (const std::string&,const std::vector<EscalationEntry>&,std::string*)
+include/cyber/model_escalation.hpp	func	cyber::meta::select_next_catalog_model	std::string (const std::vector<CatalogModel>&,const std::string&,uint64_t,std::string*)
+include/cyber/model_escalation.hpp	type	cyber::meta::CatalogModel	struct CatalogModel
+include/cyber/model_escalation.hpp	type	cyber::meta::EscalationConfig	struct EscalationConfig
+include/cyber/model_escalation.hpp	type	cyber::meta::EscalationEntry	struct EscalationEntry
+include/cyber/model_escalation.hpp	var	cyber::meta::CatalogModel::context_tokens	uint64_t
+include/cyber/model_escalation.hpp	var	cyber::meta::CatalogModel::name	std::string
+include/cyber/model_escalation.hpp	var	cyber::meta::CatalogModel::notes	std::string
+include/cyber/model_escalation.hpp	var	cyber::meta::CatalogModel::provider	std::string
+include/cyber/model_escalation.hpp	var	cyber::meta::CatalogModel::rank	int
+include/cyber/model_escalation.hpp	var	cyber::meta::EscalationConfig::catalog_path	std::string
+include/cyber/model_escalation.hpp	var	cyber::meta::EscalationConfig::current_model	std::string
+include/cyber/model_escalation.hpp	var	cyber::meta::EscalationConfig::enabled	bool
+include/cyber/model_escalation.hpp	var	cyber::meta::EscalationConfig::min_context_tokens	uint64_t
+include/cyber/model_escalation.hpp	var	cyber::meta::EscalationConfig::queue_path	std::string
+include/cyber/model_escalation.hpp	var	cyber::meta::EscalationEntry::attempts	uint32_t
+include/cyber/model_escalation.hpp	var	cyber::meta::EscalationEntry::bench_cmd	std::string
+include/cyber/model_escalation.hpp	var	cyber::meta::EscalationEntry::compile_cmd	std::string
+include/cyber/model_escalation.hpp	var	cyber::meta::EscalationEntry::created_ns	uint64_t
+include/cyber/model_escalation.hpp	var	cyber::meta::EscalationEntry::current_model	std::string
+include/cyber/model_escalation.hpp	var	cyber::meta::EscalationEntry::goal_id	std::string
+include/cyber/model_escalation.hpp	var	cyber::meta::EscalationEntry::id	std::string
+include/cyber/model_escalation.hpp	var	cyber::meta::EscalationEntry::master_plane	std::string
+include/cyber/model_escalation.hpp	var	cyber::meta::EscalationEntry::owning_plan	std::string
+include/cyber/model_escalation.hpp	var	cyber::meta::EscalationEntry::reason	std::string
+include/cyber/model_escalation.hpp	var	cyber::meta::EscalationEntry::receipt_sha	std::string
+include/cyber/model_escalation.hpp	var	cyber::meta::EscalationEntry::requested_model	std::string
+include/cyber/model_escalation.hpp	var	cyber::meta::EscalationEntry::statement	std::string
+include/cyber/model_escalation.hpp	var	cyber::meta::EscalationEntry::status	std::string
+include/cyber/model_escalation.hpp	var	cyber::meta::EscalationEntry::target_file	std::string
+include/cyber/model_escalation.hpp	var	cyber::meta::EscalationEntry::target_symbol	std::string
+include/cyber/model_escalation.hpp	var	cyber::meta::EscalationEntry::test_cmd	std::string
+include/cyber/model_escalation.hpp	var	cyber::meta::EscalationEntry::updated_ns	uint64_t
+include/cyber/model_escalation.hpp	var	cyber::meta::EscalationEntry::work_id	std::string
 include/cyber/model_fingerprint.hpp	const	cyber::fleet::ModelDriftSentinel::kAltMargin	static constexpr double
 include/cyber/model_fingerprint.hpp	const	cyber::fleet::ModelDriftSentinel::kBurnIn	static constexpr uint64_t
 include/cyber/model_fingerprint.hpp	const	cyber::fleet::ModelDriftSentinel::kDriftEAlarm	static constexpr double
@@ -26626,6 +26676,7 @@ include/cyber/provider_pool.hpp	var	cyber::fleet::PoolDispatch::require_zdr	bool
 include/cyber/provider_pool.hpp	var	cyber::fleet::PoolDispatch::response_schema_json	std::string
 include/cyber/provider_pool.hpp	var	cyber::fleet::PoolDispatch::sheaf_h1_obstructions	uint32_t
 include/cyber/provider_pool.hpp	var	cyber::fleet::PoolDispatch::speculative	SpeculativeConfig
+include/cyber/provider_pool.hpp	var	cyber::fleet::PoolDispatch::strict_preferred_model	bool
 include/cyber/provider_pool.hpp	var	cyber::fleet::PoolDispatch::task_class	std::string
 include/cyber/provider_pool.hpp	var	cyber::fleet::PoolDispatch::tools	std::vector<cyber::iso::UToolSchema>
 include/cyber/provider_pool.hpp	var	cyber::fleet::PoolLimits::aimd_max	size_t

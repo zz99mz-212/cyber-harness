@@ -115,6 +115,7 @@ LIB_SRCS := \
 	src/control/homeostatic_governor.cpp \
 	src/control/sheaf_efe_forager.cpp \
 	src/control/meta_orchestrator.cpp \
+	src/control/model_escalation.cpp \
 	src/control/fog_context.cpp \
 	src/control/architecture_plan.cpp \
 	src/control/phase_scheduler.cpp \
@@ -473,6 +474,7 @@ TEST_BINS := \
 	$(BUILD_DIR)/test_symbol_resolver \
 	$(BUILD_DIR)/test_discovery \
 	$(BUILD_DIR)/test_meta_orchestrator \
+	$(BUILD_DIR)/test_model_escalation \
 	$(BUILD_DIR)/test_fog_context \
 	$(BUILD_DIR)/test_bridge_elicitation \
 	$(BUILD_DIR)/test_physics \

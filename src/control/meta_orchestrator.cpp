@@ -1846,6 +1846,272 @@ void MetaOrchestrator::set_context_max_items(std::size_t items) {
     context_max_items_ = items == 0 ? 64 : items;
 }
 
+bool MetaOrchestrator::set_escalation_config(EscalationConfig config, std::string* err) {
+    if (err) err->clear();
+    escalation_config_ = std::move(config);
+    escalation_catalog_.clear();
+    escalation_entries_.clear();
+    escalation_io_ok_ = false;
+    escalation_io_nodata_.clear();
+    if (!escalation_config_.enabled) return true;
+
+    std::vector<CatalogModel> catalog;
+    std::string cat_err;
+    if (!load_model_catalog(escalation_config_.catalog_path, &catalog, &cat_err)) {
+        escalation_io_nodata_ = cat_err;
+        escalation_config_.enabled = false;
+        if (err) *err = cat_err;
+        return false;
+    }
+    std::vector<EscalationEntry> entries;
+    std::string queue_err;
+    if (!load_escalation_queue(escalation_config_.queue_path, &entries, &queue_err)) {
+        escalation_io_nodata_ = queue_err;
+        escalation_config_.enabled = false;
+        if (err) *err = queue_err;
+        return false;
+    }
+    escalation_catalog_ = std::move(catalog);
+    escalation_entries_ = std::move(entries);
+    escalation_io_ok_ = true;
+    return true;
+}
+
+bool MetaOrchestrator::persist_escalations() {
+    if (!escalation_config_.enabled || !escalation_io_ok_) return false;
+    std::string err;
+    if (!save_escalation_queue(escalation_config_.queue_path, escalation_entries_, &err)) {
+        escalation_io_nodata_ = err;
+        append_ledger_line("\"model_escalation\":\"NODATA:persist:" +
+                           json_escape(err) + "\"");
+        return false;
+    }
+    return true;
+}
+
+std::vector<std::string> MetaOrchestrator::apply_model_escalations(WorldState& state) {
+    std::vector<std::string> notes;
+    if (!escalation_config_.enabled || !escalation_io_ok_) return notes;
+    bool changed = false;
+    const uint64_t now = cyber::core::now_ns();
+    for (EscalationEntry& e : escalation_entries_) {
+        WorkItem* w = nullptr;
+        for (auto& q : state.queue) {
+            if (!e.work_id.empty() && q.id == e.work_id) {
+                w = &q;
+                break;
+            }
+            if (e.work_id.empty() && !e.goal_id.empty() && q.goal_id == e.goal_id) {
+                w = &q;
+                break;
+            }
+        }
+        if (w == nullptr) continue;
+        Goal* g = find_goal(state, w->goal_id);
+        if (w->state == WorkState::Sealed) {
+            if (e.status != "sealed") {
+                e.status = "sealed";
+                e.updated_ns = now;
+                if (g != nullptr && !g->receipt_sha.empty()) e.receipt_sha = g->receipt_sha;
+                changed = true;
+                const std::string note = "sealed:" + e.work_id + ":model=" +
+                                         e.requested_model + ":receipt=" + e.receipt_sha;
+                notes.push_back(note);
+                append_ledger_line("\"model_escalation\":\"" + json_escape(note) + "\"");
+            }
+            continue;
+        }
+        if (e.status == "sealed") continue;
+        if (e.status == "exhausted") {
+            std::string nodata;
+            const std::string current = !e.current_model.empty()
+                                            ? e.current_model
+                                            : escalation_config_.current_model;
+            const std::string next = select_next_catalog_model(
+                escalation_catalog_, current, escalation_config_.min_context_tokens, &nodata);
+            if (next.empty()) continue;
+            e.requested_model = next;
+            e.status = "pending";
+            e.updated_ns = now;
+            changed = true;
+            const std::string note = "promote-exhausted:" + e.work_id + ":from=" +
+                                     current + ":to=" + next;
+            notes.push_back(note);
+            append_ledger_line("\"model_escalation\":\"" + json_escape(note) + "\"");
+        }
+        if (e.status == "pending") {
+            if (e.requested_model.empty()) continue;
+            w->model_override = e.requested_model;
+            w->state = WorkState::Pending;
+            w->attempts = 0;
+            w->repeated_failures = 0;
+            w->last_failure_class.clear();
+            if (!e.reason.empty()) {
+                state.failure_counts.erase(MetaOrchestrator::failure_class(e.reason));
+            }
+            if (g != nullptr) {
+                if (g->state == GoalState::Retired && g->receipt_sha.empty()) {
+                    g->state = GoalState::Active;
+                }
+                if (g->state != GoalState::Retired) {
+                    g->parked = false;
+                    g->park_reason.clear();
+                }
+            }
+            e.status = "claimed";
+            e.updated_ns = now;
+            changed = true;
+            const std::string note =
+                "claimed:" + e.work_id + ":model=" + e.requested_model;
+            notes.push_back(note);
+            append_ledger_line("\"model_escalation\":\"" + json_escape(note) + "\"");
+        } else if (e.status == "claimed") {
+            if (!e.requested_model.empty() && w->model_override != e.requested_model) {
+                w->model_override = e.requested_model;
+                if (w->state == WorkState::Escalated || w->state == WorkState::Abandoned) {
+                    w->state = WorkState::Pending;
+                }
+                if (g != nullptr && g->state != GoalState::Retired && g->parked) {
+                    g->parked = false;
+                    g->park_reason.clear();
+                }
+                changed = true;
+                const std::string note =
+                    "restored:" + e.work_id + ":model=" + e.requested_model;
+                notes.push_back(note);
+                append_ledger_line("\"model_escalation\":\"" + json_escape(note) + "\"");
+            }
+        }
+    }
+    if (changed) (void)persist_escalations();
+    return notes;
+}
+
+bool MetaOrchestrator::try_escalate_decision(WorldState& state, MetaDecision& d,
+                                             std::string* goal_id_out) {
+    if (!escalation_config_.enabled || !escalation_io_ok_) return false;
+    bool trigger = false;
+    if (d.action == MetaAction::Escalate &&
+        d.reason.rfind("repeated-failure:", 0) == 0) {
+        trigger = true;
+    } else if (d.action == MetaAction::Abandon) {
+        if (d.reason.rfind("attempts-exhausted", 0) == 0 ||
+            d.reason.rfind("synthesis-quality-blocked:", 0) == 0 ||
+            d.reason.rfind("repeated-failure:no-alternative:retire:", 0) == 0) {
+            trigger = true;
+        }
+    }
+    if (!trigger) return false;
+
+    WorkItem* w = nullptr;
+    for (auto& q : state.queue) {
+        if (q.id == d.work_id) {
+            w = &q;
+            break;
+        }
+    }
+    if (w == nullptr) return false;
+    if (w->state != WorkState::FailedNodata && w->state != WorkState::Escalated) {
+        return false;
+    }
+    Goal* g = find_goal(state, w->goal_id);
+    const std::string orig_reason = d.reason;
+    const std::string fc = MetaOrchestrator::failure_class(orig_reason);
+    const std::string current = !w->model_override.empty()
+                                    ? w->model_override
+                                    : escalation_config_.current_model;
+    if (current.empty()) {
+        append_ledger_line("\"model_escalation\":\"NODATA:current-model-unset:work=" +
+                           json_escape(w->id) + "\"");
+        return false;
+    }
+    const uint64_t now = cyber::core::now_ns();
+    EscalationEntry* e = find_escalation_for_work(escalation_entries_, w->id, w->goal_id);
+    if (e == nullptr) {
+        EscalationEntry fresh;
+        fresh.id = w->goal_id + "|" + w->id;
+        fresh.created_ns = now;
+        escalation_entries_.push_back(std::move(fresh));
+        e = &escalation_entries_.back();
+    }
+    if (e->created_ns == 0) e->created_ns = now;
+    e->id = w->goal_id + "|" + w->id;
+    e->goal_id = w->goal_id;
+    e->work_id = w->id;
+    e->target_file = w->target_file;
+    e->target_symbol = w->target_symbol;
+    e->statement = w->statement;
+    e->owning_plan = w->owning_plan;
+    e->master_plane = w->master_plane;
+    e->compile_cmd = w->compile_cmd;
+    e->test_cmd = w->test_cmd;
+    e->bench_cmd = w->bench_cmd;
+    e->current_model = current;
+    e->reason = orig_reason;
+    e->attempts = w->attempts;
+    e->updated_ns = now;
+    e->receipt_sha.clear();
+
+    std::string nodata;
+    const std::string next = select_next_catalog_model(
+        escalation_catalog_, current, escalation_config_.min_context_tokens, &nodata);
+    const std::string goal_id = w->goal_id;
+    if (!next.empty()) {
+        e->requested_model = next;
+        e->status = "claimed";
+        w->model_override = next;
+        w->state = WorkState::Pending;
+        w->attempts = 0;
+        w->repeated_failures = 0;
+        w->last_failure_class.clear();
+        w->last_reason = "escalated-model:from=" + current + ":to=" + next;
+        if (g != nullptr && g->state != GoalState::Retired) {
+            g->parked = false;
+            g->park_reason.clear();
+        }
+        state.failure_counts.erase(fc);
+        d.action = MetaAction::Escalate;
+        d.reason = "escalated-model:" + next + ":from=" + current + ":" + orig_reason;
+        d.hypothesis = "local attempt/repair budget exhausted under " + current +
+                       "; queued work for better catalog model " + next;
+        d.retire_goal_id.clear();
+        d.retire_reason.clear();
+        d.park_goal_id.clear();
+        d.park_goal_reason.clear();
+        d.follow_up.reset();
+        append_ledger_line(
+            "\"model_escalation\":\"queued:work=" + json_escape(w->id) +
+            ":goal=" + json_escape(goal_id) + ":from=" + json_escape(current) +
+            ":to=" + json_escape(next) + ":attempts=" + std::to_string(e->attempts) +
+            ":reason=" + json_escape(orig_reason) + "\"");
+    } else {
+        e->requested_model.clear();
+        e->status = "exhausted";
+        w->state = WorkState::Escalated;
+        if (g != nullptr) {
+            g->parked = true;
+            g->park_reason = "escalation-queued:" + nodata + ":" + fc;
+        }
+        d.action = MetaAction::Escalate;
+        d.reason = "escalation-queued:" + nodata + ":from=" + current + ":" + orig_reason;
+        d.hypothesis = "no strictly-better catalog model for " + current +
+                       "; work kept queued with diagnostics";
+        d.retire_goal_id.clear();
+        d.retire_reason.clear();
+        d.park_goal_id.clear();
+        d.park_goal_reason.clear();
+        d.follow_up.reset();
+        append_ledger_line(
+            "\"model_escalation\":\"exhausted:work=" + json_escape(w->id) +
+            ":goal=" + json_escape(goal_id) + ":from=" + json_escape(current) +
+            ":nodata=" + json_escape(nodata) + ":reason=" +
+            json_escape(orig_reason) + "\"");
+    }
+    (void)persist_escalations();
+    if (goal_id_out != nullptr) *goal_id_out = goal_id;
+    return true;
+}
+
 ContextAssembly MetaOrchestrator::assemble_context(const Goal& goal) const {
     ContextAssembly out;
     const ContextSourceConfig& cfg = context_sources_;
@@ -4510,6 +4776,16 @@ MetaDecision MetaOrchestrator::run_once(WorldState& state, const CycleRunner& ru
     std::size_t homeostasis_attempts = 0;
     std::size_t homeostasis_failures = 0;
 
+    /* Apply the persistent model-escalation queue first: a pending/claimed
+     * entry restores its model override (and, after a restart or catalog
+     * promotion, requeues the work under the better model). */
+    {
+        const std::vector<std::string> escalation_notes = apply_model_escalations(state);
+        if (!escalation_notes.empty()) {
+            state.release_plan.reset();
+        }
+    }
+
     /* Prerequisite chain: attach a completed prerequisite's receipt to its
      * parent (or park/retire it on failure) before anything is planned. */
     {
@@ -5064,6 +5340,22 @@ MetaDecision MetaOrchestrator::run_once(WorldState& state, const CycleRunner& ru
         MetaDecision d = pass == 0
                              ? step(state, mag, context_token_budget)
                              : step_impl(state, mag, context_token_budget, skip_id);
+        /* Genuinely unpassable work (attempt/repair budget exhausted or
+         * synthesis-quality blocked with no alternative) is queued for the
+         * next strictly-better catalog model instead of being parked/retired.
+         * Intercept BEFORE park/retire materialization so the goal stays
+         * runnable under the stronger model. */
+        {
+            std::string escalation_goal_id;
+            if (try_escalate_decision(state, d, &escalation_goal_id)) {
+                state.release_plan.reset();
+                attach_planning_context(d);
+                record(d, "", escalation_goal_id);
+                (void)govern_homeostasis(state, d, mag, homeostasis_attempts,
+                                         homeostasis_failures);
+                return d;
+            }
+        }
         if (!d.park_goal_id.empty()) {
             for (Goal& g : state.goals) {
                 if (g.id == d.park_goal_id) {

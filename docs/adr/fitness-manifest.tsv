@@ -8,9 +8,9 @@ allowlist_growth_threshold 2
 adr_minimum 8
 # Legacy absolute baseline (kept for the schema-2 trend history and
 # non-git roots; the live ratchet is nodata_head).
-nodata_baseline 3853 8130
+nodata_baseline 3868 8153
 # HEAD-relative NODATA baseline; re-record with --update-head-baseline.
-nodata_head 2e61e0eccf8f845e0bd8e8ed8b50ba6e31701d42 3853 8129
+nodata_head 04b2869064db0458e11a872da2ae7e5eee1435c2 3853 8130
 # Headers with no src/<name>.cpp: header-only or implemented elsewhere.
 header_only agent_db_adapter
 header_only alloc_guard
@@ -153,7 +153,7 @@ symbol include/cyber/embedding_bridge.hpp 36
 symbol include/cyber/embedding_late_interaction_gate.hpp 21
 symbol include/cyber/embedding_retrieval_gate.hpp 35
 symbol include/cyber/energy_verifier.hpp 31
-symbol include/cyber/engineering_design.hpp 10
+symbol include/cyber/engineering_design.hpp 11
 symbol include/cyber/engineering_pool.hpp 18
 symbol include/cyber/entropy_ratchet.hpp 22
 symbol include/cyber/env_healer.hpp 6
@@ -264,10 +264,11 @@ symbol include/cyber/mcp_transport.hpp 6
 symbol include/cyber/memory_query.hpp 11
 symbol include/cyber/merkle_ledger.hpp 22
 symbol include/cyber/mesh_federation.hpp 47
-symbol include/cyber/meta_orchestrator.hpp 171
+symbol include/cyber/meta_orchestrator.hpp 177
 symbol include/cyber/metrology.hpp 53
 symbol include/cyber/minimax_gan.hpp 69
 symbol include/cyber/model_building_data_plane.hpp 40
+symbol include/cyber/model_escalation.hpp 8
 symbol include/cyber/model_fingerprint.hpp 12
 symbol include/cyber/model_iso.hpp 17
 symbol include/cyber/model_iso_profile.hpp 29

@@ -496,9 +496,9 @@ locality = "local"
     CHECK(synth.provider == "cyber_llama");
     CHECK(synth.model == "Qwen3.5-9B-Q4_K_M");
     CHECK(repair.model == "Qwen3.5-9B-Q4_K_M");
-    CHECK(deliberate.model == "LFM2.5-1.2B-Instruct-Q8_0");
+    CHECK(deliberate.model == "Qwen3.5-9B-Q4_K_M");
     CHECK(router.task_model_hint("pipeline.synthesis") == "qwen3.5-9b");
-    CHECK(router.task_model_hint("conductor.deliberate") == "lfm2.5");
+    CHECK(router.task_model_hint("conductor.deliberate") == "qwen3.5-9b");
     CHECK(router.task_model_hint("").empty());
     CHECK(router.task_model_hint("unknown-task").empty());
 }

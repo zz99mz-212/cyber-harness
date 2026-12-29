@@ -2190,9 +2190,10 @@ void test_subq_retry_exhaustion_is_typed() {
     CHECK(out.code.empty());
     CHECK(out.exhausted);
     CHECK(!out.aborted);
-    CHECK(out.attempts == 3);
-    CHECK(calls == 3);
-    CHECK(err.str().find("cyberd: subq synthesis exhausted attempts=3") !=
+    CHECK(out.attempts == subq_retry::kMaxAttempts);
+    CHECK(calls == subq_retry::kMaxAttempts);
+    CHECK(err.str().find("cyberd: subq synthesis exhausted attempts=" +
+                         std::to_string(subq_retry::kMaxAttempts)) !=
           std::string::npos);
 }
 

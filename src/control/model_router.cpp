@@ -165,7 +165,11 @@ constexpr Affinity kTaskAffinity[] = {
      * hint; context-fit filtering falls back to another loaded model. */
     {"pipeline.synthesis", "cyber_llama", 100.0, "qwen3.5-9b"},
     {"pipeline.repair", "cyber_llama", 100.0, "qwen3.5-9b"},
-    {"conductor.deliberate", "cyber_llama", 100.0, "lfm2.5"},
+    /* Single-residency router: keep normal conductor deliberation on the same
+     * local model as synthesis/repair so a meta cycle does not force a
+     * model load/unload swap every turn. Non-resident models are reached only
+     * by explicit escalation (strict preferred model). */
+    {"conductor.deliberate", "cyber_llama", 100.0, "qwen3.5-9b"},
     {"reason", "opencode-go", 30.0, ""},     {"architect", "opencode-go", 30.0, ""},
     {"ideation", "opencode-go", 30.0, ""},   {"deliberate", "opencode-go", 30.0, ""},
     {"plan", "opencode-go", 25.0, ""},       {"research", "opencode-go", 25.0, ""},

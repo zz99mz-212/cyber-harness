@@ -2418,6 +2418,65 @@ void test_preferred_model_within_gates(const std::string& three_config,
     }
 }
 
+/* Strict preferred model (escalated work): narrows to the exact requested
+ * model after every gate, overrides task-class affinity, and fails closed with
+ * a typed NODATA when the requested model is absent instead of falling back. */
+void test_strict_preferred_model(const fs::path& dir) {
+    const char* config = R"TOML(
+[[provider]]
+name = "cyber_llama"
+kind = "openai_compatible"
+base_url = "http://127.0.0.1:8080/v1"
+api_key_env = "TEST_PROVIDER_KEY"
+model_ids = ["qwen3.5-9b-Q4", "model-b", "model-c"]
+context_window_tokens = 4000000
+priority = 50
+locality = "local"
+enabled = true
+)TOML";
+    const std::string path = write_config(dir, "strict_model_pool", config);
+    {
+        Rig rig;
+        CHECK(setup(rig, path));
+        set_low_latency(rig, 10);
+        Tracker      tracker;
+        ProviderPool pool(rig.registry, rig.router, limits_with({{"cyber_llama", 3}}),
+                          &rig.tunables);
+        PoolDispatch d = make_dispatch("strict-b", "pipeline.synthesis", 1000);
+        d.preferred_model = "model-b";
+        d.strict_preferred_model = true;
+        const auto results = pool.dispatch_all({d}, make_executor(tracker));
+        CHECK(results.size() == 1);
+        if (!results.empty()) {
+            CHECK(results[0].ok);
+            CHECK(results[0].provider == "cyber_llama");
+            CHECK(results[0].model == "model-b");
+        }
+        CHECK(tracker.model_calls_of("cyber_llama/model-b") == 1);
+        CHECK(tracker.model_calls_of("cyber_llama/qwen3.5-9b-Q4") == 0);
+    }
+    {
+        Rig rig;
+        CHECK(setup(rig, path));
+        set_low_latency(rig, 10);
+        Tracker      tracker;
+        ProviderPool pool(rig.registry, rig.router, limits_with({{"cyber_llama", 3}}),
+                          &rig.tunables);
+        PoolDispatch d = make_dispatch("strict-absent", "pipeline.synthesis", 1000);
+        d.preferred_model = "model-missing";
+        d.strict_preferred_model = true;
+        const auto results =
+            pool.dispatch_all({d}, make_executor(tracker, {}, 0));
+        CHECK(results.size() == 1);
+        if (!results.empty()) {
+            CHECK(!results[0].ok);
+            CHECK(results[0].reason.find("NODATA:preferred-model-unavailable:model-missing") !=
+                  std::string::npos);
+        }
+        CHECK(tracker.calls_of("cyber_llama") == 0);
+    }
+}
+
 int main(int argc, char** argv) {
     /* The sleep-zone filter always consults the clock now; pin a deterministic
      * daytime hour so no case depends on when the suite runs.  The dedicated
@@ -2495,6 +2554,7 @@ int main(int argc, char** argv) {
     test_rate_limit_backs_off_without_retirement(three);
     test_context_routing(primary);
     test_preferred_model_within_gates(three, dir);
+    test_strict_preferred_model(dir);
     test_lmstudio_cap(primary);
     test_missing_expiry_is_not_expired(primary);
     test_two_models_adapt_independently(primary);

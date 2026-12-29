@@ -3760,6 +3760,26 @@ void test_candidate_shape_normalization() {
               "Shape: unrecoverable truncation is a typed rejection");
     }
 
+    // A single trailing extra closing brace (common model wrap mistake) is
+    // dropped conservatively and recorded; the compiled unit still gates it.
+    {
+        const SpliceResult r = assemble_candidate_translation_unit(
+            baseline, "bump", "value_ += by;\nreturn value_;\n}\n");
+        check(r.ok && r.recovered &&
+                  r.recovery.find("dropped-trailing-extra-closing-brace") != std::string::npos,
+              "Shape: trailing extra closing brace is recovered and recorded");
+        check(r.ok && compile_syntax_only(r.assembled, "extra-brace-recovered") == 0,
+              "Shape: recovered extra-brace candidate compiles");
+    }
+    // Negative control: an extra closing brace in the middle is not silently
+    // repaired; it stays a typed rejection.
+    {
+        const SpliceResult r = assemble_candidate_translation_unit(
+            baseline, "bump", "if (by) { return 1; } } return value_;\n");
+        check(!r.ok && r.reason.rfind("NODATA:unbalanced-body", 0) == 0,
+              "Shape: interior extra closing brace stays a typed rejection");
+    }
+
     // Unknown target: typed NODATA instead of compiling a bare fragment.
     {
         const SpliceResult r =
@@ -4027,9 +4047,9 @@ void test_homeostatic_search_tuning(const fs::path& base_dir) {
               mcts_simulations_for_depth(8.0) == 64 &&
               mcts_simulations_for_depth(1000.0) == 512,
           "Homeostasis tuning: the MCTS budget follows depth and its clamp");
-    check(bounded_repair_rounds(5, 0.0) == 5 && bounded_repair_rounds(5, 2.0) == 2 &&
-              bounded_repair_rounds(0, 8.0) == 0,
-          "Homeostasis tuning: depth bounds repair rounds, unset keeps them");
+    check(bounded_repair_rounds(5, 0.0) == 5 && bounded_repair_rounds(5, 2.0) == 5 &&
+              bounded_repair_rounds(0, 8.0) == 0 && bounded_repair_rounds(64, 8.0) == 32,
+          "Homeostasis tuning: repair rounds are decoupled from MCTS depth and capped at 32");
 
     /* 5. Width changes the planned hole count measurably. */
     const std::string baseline = make_large_function_source(30);

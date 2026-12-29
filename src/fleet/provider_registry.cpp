@@ -3092,13 +3092,14 @@ bool ProviderRegistry::discover_models(ProviderSpec&                spec,
      * live window wins only for the models that actually published one. The
      * declared ids/windows survive a partial answer (e.g. an embedding-only
      * reply or a model with no window field). For the local router, put the
-     * fast default (LFM2.5) first and known small/strong models ahead of the
-     * huge/slow ones, so routing without a task hint never lands on a 27B
-     * model just because its filename sorts first. Task affinity hints still
-     * select Qwen for synthesis/repair and LFM2.5 for deliberation. */
+     * primary synthesis/conductor model (Qwen3.5-9B) first so proposer fan-out
+     * and generic fallback stay on it; keep escalation rungs next and the
+     * 27B model last so routing without a task hint never lands on it just
+     * because its filename sorts first. Task affinity hints still select Qwen
+     * for synthesis/repair/deliberation; escalation overrides are strict. */
     if (!kept.empty() && spec.name == "cyber_llama") {
         static const char* kPreference[] = {
-            "lfm2.5", "nemotron-3-nano-4b", "qwen3.5-9b", "rnj-1",
+            "qwen3.5-9b", "lfm2.5", "nemotron-3-nano-4b", "rnj-1",
             "gemma-4-e4b", "gemma-4-12b", "dory2", "bonsai",
         };
         const auto rank_of = [&](const std::string& id) {

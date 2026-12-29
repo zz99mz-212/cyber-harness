@@ -62,6 +62,7 @@ set(CYBER_LIB_SOURCES
     src/control/homeostatic_governor.cpp
     src/control/sheaf_efe_forager.cpp
     src/control/meta_orchestrator.cpp
+    src/control/model_escalation.cpp
     src/control/fog_context.cpp
     src/control/architecture_plan.cpp
     src/control/phase_scheduler.cpp
@@ -504,6 +505,7 @@ foreach(t
     test_symbol_resolver
     test_discovery
     test_meta_orchestrator
+    test_model_escalation
     test_fog_context
     test_bridge_elicitation
     test_physics

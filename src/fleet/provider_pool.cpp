@@ -1070,13 +1070,28 @@ std::vector<PoolResult> ProviderPool::dispatch_all(const std::vector<PoolDispatc
          * reorder surviving choices but never resurrect a model excluded by
          * fit, capabilities, privacy/ZDR, hybrid/LEVI, cross-model or rung
          * filters, and never override a task-class-pinned model affinity.
-         * Stable partition keeps the ranked order within each group. */
-        if (!dispatch.preferred_model.empty() && !entry.choices.empty() &&
-            router_.task_model_hint(dispatch.task_class).empty()) {
-            std::stable_partition(entry.choices.begin(), entry.choices.end(),
-                                  [&](const Choice& c) {
-                                      return c.model == dispatch.preferred_model;
-                                  });
+         * Strict preference (escalation) narrows instead of reordering: only
+         * the requested model survives, and its absence is a typed refusal so
+         * escalated work never silently falls back to the original model. */
+        if (!dispatch.preferred_model.empty()) {
+            if (dispatch.strict_preferred_model) {
+                entry.choices.erase(
+                    std::remove_if(entry.choices.begin(), entry.choices.end(),
+                                   [&](const Choice& c) {
+                                       return c.model != dispatch.preferred_model;
+                                   }),
+                    entry.choices.end());
+                if (entry.choices.empty() && entry.result.reason.empty()) {
+                    entry.result.reason =
+                        "NODATA:preferred-model-unavailable:" + dispatch.preferred_model;
+                }
+            } else if (!entry.choices.empty() &&
+                       router_.task_model_hint(dispatch.task_class).empty()) {
+                std::stable_partition(entry.choices.begin(), entry.choices.end(),
+                                      [&](const Choice& c) {
+                                          return c.model == dispatch.preferred_model;
+                                      });
+            }
         }
         entries.push_back(std::move(entry));
     }

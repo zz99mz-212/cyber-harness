@@ -1,0 +1,20 @@
+# Model escalation catalog for cyber-harness self-evolution.
+# Columns: name <TAB> provider <TAB> rank <TAB> context_tokens [<TAB> notes]
+# Rank is the operator-declared escalation ladder, not a benchmark claim:
+# strictly higher rank is considered a better model for exhausted work. The
+# next rung (lowest rank above the current model) that still satisfies the
+# work's context requirement is selected; no rung yields a typed
+# NODATA:no-better-catalog-model, never a silent downgrade. Local inference
+# stays primary (provider cyber_llama on the loopback router; models_max=1
+# loads the requested preset on demand).
+#
+# Context values match the router presets in
+# ~/.config/cyber-llama/router/models.ini (Discover another model and add a
+# row here; the escalation queue keeps exhausted entries so they promote when
+# a stronger catalog model appears).
+LFM2.5-1.2B-Instruct-Q8_0	cyber_llama	20	128000	small draft/quick local model
+gemma-4-E4B-it-Q4_K_M	cyber_llama	35	131072	local mid-tier; below the 9B default
+Qwen3.5-9B-Q4_K_M	cyber_llama	50	73728	default local synthesis/repair model
+NVIDIA-Nemotron-3-Nano-4B-Q8_0	cyber_llama	60	295936	first escalation rung: 4B hybrid arch with wide context
+gemma-4-12B-it-QAT-Q4_0	cyber_llama	70	2048	high rank but only 2k context; excluded when work needs more
+Bonsai-27B-Q1_0	cyber_llama	90	67584	top local escalation rung: 27B MoE-class model

@@ -302,7 +302,7 @@ and probes, not production tuning dials.
 | Name | Type | Default | Accepted | Test-only | Description |
 |---|---|---|---|---|---|
 | `seal.allow_unsealed` | bool | 0 | [0, 1] | no | When 1, a non-sealed cycle continues (recorded UNSEALED) instead of stopping. |
-| `seal.repair_rounds` | rounds | 3 | [0, 16] | no | Repair rounds after a rejected candidate before the cycle gives up. |
+| `seal.repair_rounds` | rounds | 12 | [0, 32] | no | Repair rounds after a rejected candidate before the cycle gives up. |
 
 ## tournament
 

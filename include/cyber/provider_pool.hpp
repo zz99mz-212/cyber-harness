@@ -117,6 +117,12 @@ struct PoolDispatch {
      * model to the front of the choices that survived all of them. Empty is
      * the cut-wire: ranking is unchanged. */
     std::string preferred_model;
+    /* Strict model override (escalated work): after every routing gate the
+     * preferred model is the only surviving choice. Unlike preferred_model it
+     * overrides a task-class model affinity; if the model is unavailable or
+     * does not fit the dispatch fails with a typed NODATA instead of silently
+     * falling back to the original model. */
+    bool strict_preferred_model = false;
 
     /* The judgment to ask when this dispatch is a decision task, forwarded to
      * the router. Empty is a typed refusal there, never a guess. */
