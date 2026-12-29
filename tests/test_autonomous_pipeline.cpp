@@ -3125,7 +3125,7 @@ void test_scenario5_synthesis_claim_gate_repair(const fs::path& base_dir) {
         check(o.res.error_message.rfind("T4_CLAIM_SYNTH_REJECTED:", 0) == 0 &&
                   o.res.error_message.find("candidates=1") != std::string::npos,
               "Repair: exhausted repair still fires the typed T4 rejection diagnostic");
-        check(o.res.error_message.find("repair-stalled-no-change") != std::string::npos,
+        check(o.res.error_message.find("repair-stalled-no-progress") != std::string::npos,
               "Repair: exhausted repair records the typed stall reason");
         bool positive_p4 = false;
         for (const auto& r : o.res.cycle_receipts) {
@@ -3444,8 +3444,8 @@ void test_noncompiling_repair_never_accepted(const fs::path& base_dir) {
         if (a.outcome == "accepted") any_accepted = true;
     }
     check(!any_accepted, "Acceptance: no attempt row claims acceptance for broken code");
-    check(o.repair_calls == 4,
-          "Acceptance: non-compiling rounds exhaust the bounded repair loop");
+    check(o.repair_calls == 3,
+          "Acceptance: non-compiling rounds stop at the unproductive stall bound");
 }
 
 void test_materialize_targets_definition_not_call_site(const fs::path& base_dir) {

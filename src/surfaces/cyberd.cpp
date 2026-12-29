@@ -2260,8 +2260,15 @@ std::string repair_previous_view(const std::string& previous_code,
     std::string view;
     const char* which = "previous body";
     if (strategy == cyber::pipeline::RepairStrategy::WholeFunction) {
-        view = previous_code;
-        which = "previous function definition";
+        std::size_t sig = 0, open = 0, end = 0;
+        if (locate_function_definition(previous_code, symbol, sig, open, end) &&
+            end > sig) {
+            view = previous_code.substr(sig, end - sig);
+            which = "previous function definition";
+        } else {
+            view = previous_code;
+            which = "previous code (function not located)";
+        }
     } else if (strategy == cyber::pipeline::RepairStrategy::FullTranslationUnit) {
         view = previous_code;
         which = "previous translation unit";
@@ -4056,7 +4063,8 @@ int run_pipeline_cycle_once(const PipelineCycleOptions& opt, const char* argv0,
                                   seal_prompt_attempt, seal_prompt_max,
                                   goal_statement, prompt_contract,
                                   retry_budget = subq_retry::derive_token_budget(
-                                      opt.context_budget.usable_tokens)](
+                                      std::max<uint64_t>(opt.context_budget.usable_tokens,
+                                                         65'536))](
                                      const cyber::kg::CognitivePacket& packet,
                                      const std::string& hns_id,
                                      const cyber::pipeline::RepairRequest& repair) {
@@ -4088,10 +4096,48 @@ int run_pipeline_cycle_once(const PipelineCycleOptions& opt, const char* argv0,
             const RepairNoopAssessment noop =
                 assess_repair_noop(repair.compile_error, previous_body, baseline_body);
 
+            /* Strategy-aware contract and output budget. A body-diff edit is
+             * short, but WholeFunction and FullTranslationUnit genuinely need
+             * long-form output (thousands of tokens) and the complete source
+             * they are asked to rewrite. Never ask a 4B local model for a full
+             * file while feeding it a truncated file and a 4k output cap. */
+            using RepairStrategy = cyber::pipeline::RepairStrategy;
+            RepairStrategy effective_strategy = repair.strategy;
+            constexpr size_t kFullTuPromptCeilingBytes = 48 * 1024;
+            if (effective_strategy == RepairStrategy::FullTranslationUnit &&
+                repair.previous_code.size() > kFullTuPromptCeilingBytes) {
+                effective_strategy = RepairStrategy::WholeFunction;
+            }
+            const char* shape_desc =
+                effective_strategy == RepairStrategy::WholeFunction
+                    ? "complete definition of the target function (signature plus body, no includes)"
+                    : effective_strategy == RepairStrategy::FullTranslationUnit
+                          ? "complete translation unit for this file (all includes, declarations and definitions intact)"
+                          : "replacement statements for the function body (no signature, no outer braces)";
+            const size_t body_bytes =
+                located_baseline && def_end > body_open + 1 ? def_end - body_open - 1 : 0;
+            const size_t def_bytes =
+                located_baseline && def_end > sig_start ? def_end - sig_start : 0;
+            uint64_t want_tokens = static_cast<uint64_t>(retry_budget.base);
+            if (effective_strategy == RepairStrategy::WholeFunction) {
+                want_tokens = std::max<uint64_t>(
+                    want_tokens, static_cast<uint64_t>(def_bytes / 4) * 2 + 1024);
+            } else if (effective_strategy == RepairStrategy::FullTranslationUnit) {
+                want_tokens = std::max<uint64_t>(
+                    want_tokens, static_cast<uint64_t>(repair.previous_code.size() / 4) + 1024);
+            } else {
+                want_tokens = std::max<uint64_t>(
+                    want_tokens, static_cast<uint64_t>(body_bytes / 4) * 2 + 1024);
+            }
+            const int repair_max_tokens = static_cast<int>(std::min<uint64_t>(
+                std::max<uint64_t>(want_tokens,
+                                   static_cast<uint64_t>(subq_retry::kMinOutputTokens)),
+                static_cast<uint64_t>(std::max(retry_budget.out_cap, retry_budget.base))));
+
             std::ostringstream prompt;
             prompt << "You are repairing " << rel_file << " in a C++23 codebase.\n"
-                   << "A previous attempt to rewrite ONLY the body of the function `"
-                   << symbol << "` was rejected by the compiler or tests.\n\n"
+                   << "A previous attempt to rewrite `" << symbol
+                   << "` was rejected by the compiler or tests.\n\n"
                    << "Hard rules:\n"
                    << "- The repaired replacement must compile under this exact command: "
                    << compile_cmd << "\n"
@@ -4102,9 +4148,23 @@ int run_pipeline_cycle_once(const PipelineCycleOptions& opt, const char* argv0,
                       "no change.\n"
                    << "- No placeholder types or values: no TODO, no `...`, no undefined "
                       "identifiers, no invented APIs.\n"
-                   << "- Output ONLY one ```cpp fenced block containing corrected replacement "
-                      "statements for the function body: no signature, no outer braces, "
-                      "and never `#include`, `#pragma once`, or `namespace` wrappers.\n";
+                   << "- Output contract: emit ONLY one ```cpp fenced block containing the "
+                   << shape_desc << ". Long-form C++ is expected when needed; do not "
+                      "summarize or omit statements.\n";
+            if (effective_strategy == RepairStrategy::BodyDiff) {
+                prompt << "- For body-diff output, never include `#include`, `#pragma once`, "
+                          "a function signature or namespace wrappers.\n";
+            } else if (effective_strategy == RepairStrategy::WholeFunction) {
+                prompt << "- For whole-function output, do not include `#include`, `#pragma once` "
+                          "or unrelated functions.\n";
+            } else {
+                prompt << "- For full-translation-unit output, keep every include and every "
+                          "other definition intact.\n";
+            }
+            if (effective_strategy != repair.strategy) {
+                prompt << "- The file is larger than the full-TU prompt budget; return the "
+                          "complete target function definition instead of the whole file.\n";
+            }
             if (!goal_statement.empty()) {
                 const size_t goal_cap = std::min<std::size_t>(
                     1024, repair_caps.brief > 0 ? repair_caps.brief : 1024);
@@ -4166,23 +4226,31 @@ int run_pipeline_cycle_once(const PipelineCycleOptions& opt, const char* argv0,
              * the bounded file for FullTranslationUnit). */
             {
                 const std::string strategy =
-                    cyber::pipeline::to_string(repair.strategy);
+                    cyber::pipeline::to_string(effective_strategy);
                 prompt << "\nRepair strategy: " << strategy
                        << (repair.strict ? " (strict)" : "") << "\n";
-                if (!repair.requirement.empty()) {
+                if (!repair.requirement.empty() &&
+                    effective_strategy == repair.strategy) {
                     prompt << "Required output contract: " << repair.requirement << "\n";
                 }
                 if (repair.strict) {
                     prompt << "STRICT round: the previous answer was empty, unchanged or "
                               "rejected. Change the logic, not the formatting.\n";
                 }
-                const char* previous_label = nullptr;
-                const std::string previous_view =
-                    repair_previous_view(repair.previous_code, symbol, repair.strategy,
-                                         repair_caps.previous, &previous_label);
-                prompt << "\nPrevious attempt " << previous_label << " (round "
-                       << repair.round << ", bounded):\n```cpp\n"
-                       << previous_view << "\n```\n";
+                if (effective_strategy == RepairStrategy::FullTranslationUnit) {
+                    prompt << "\nPrevious failed translation unit (round " << repair.round
+                           << ", complete):\n```cpp\n"
+                           << bounded_prefix(repair.previous_code, kFullTuPromptCeilingBytes)
+                           << "\n```\n";
+                } else {
+                    const char* previous_label = nullptr;
+                    const std::string previous_view =
+                        repair_previous_view(repair.previous_code, symbol, effective_strategy,
+                                             repair_caps.previous, &previous_label);
+                    prompt << "\nPrevious attempt " << previous_label << " (round "
+                           << repair.round << ", bounded):\n```cpp\n"
+                           << previous_view << "\n```\n";
+                }
             }
             prompt << "\nCompiler/test diagnostics (bounded):\n```\n"
                    << cyber::meta::truncate_typed(repair.compile_error,
@@ -4211,14 +4279,15 @@ int run_pipeline_cycle_once(const PipelineCycleOptions& opt, const char* argv0,
                               "PROVEN_EQUIVALENT (excluded).\n";
                 }
             }
-            if (!baseline.empty()) {
-                prompt << "\nCurrent file (bounded " << repair_caps.file
+            if (!baseline.empty() &&
+                effective_strategy != RepairStrategy::FullTranslationUnit) {
+                prompt << "\nCurrent baseline file (bounded " << repair_caps.file
                        << " bytes):\n```cpp\n"
                        << bounded_prefix(baseline, repair_caps.file) << "\n```\n";
             }
             cyber::fleet::SubqChatOptions opts;
             opts.reasoning_effort = "high";
-            opts.max_tokens = retry_budget.base;
+            opts.max_tokens = repair_max_tokens;
             std::vector<cyber::fleet::SubqMessage> msgs = {
                 {"system",
                  "You are a precise C++ code synthesizer. You emit only compilable code."},
@@ -4246,17 +4315,25 @@ int run_pipeline_cycle_once(const PipelineCycleOptions& opt, const char* argv0,
                         msgs.push_back(
                             {"assistant", assistant_turn(last_reasoning, last_assistant)});
                     }
-                    const std::string instruction =
+                    std::string instruction =
                         cyber::fleet::subq_retry_instruction(last_plan_retry);
-                    msgs.push_back(
-                        {"user",
-                         instruction.empty()
-                             ? "Output ONLY the final ```cpp fenced block with the complete "
-                               "function body. No prose."
-                             : instruction});
+                    if (last_plan_retry == cyber::fleet::SubqRetryKind::Shorter &&
+                        effective_strategy != RepairStrategy::BodyDiff) {
+                        instruction =
+                            std::string("Your previous answer was cut off at the output "
+                                        "token limit. The budget is now larger: return the COMPLETE ") +
+                            shape_desc +
+                            " in exactly one ```cpp fenced block. Do not omit code or summarize.";
+                    }
+                    if (instruction.empty()) {
+                        instruction = std::string("Output ONLY the final ```cpp fenced block "
+                                                  "containing the ") + shape_desc + ". No prose.";
+                    }
+                    msgs.push_back({"user", instruction});
                     cyber::fleet::SubqChatOptions retry_opts = opts;
                     if (last_plan_retry == cyber::fleet::SubqRetryKind::Shorter) {
-                        retry_opts.max_tokens = retry_budget.length_retry;
+                        retry_opts.max_tokens = std::max(
+                            repair_max_tokens, retry_budget.length_retry);
                     }
                     const auto cr = sampler(msgs, retry_opts);
                     if (cr.status != cyber::fleet::SubqStatus::OK) {
@@ -4293,7 +4370,8 @@ int run_pipeline_cycle_once(const PipelineCycleOptions& opt, const char* argv0,
             std::string reasoning = r.reasoning;
             if (reasoning.size() > 4096) reasoning.resize(4096);
             cyber::pipeline::SynthesisCandidateInput cand;
-            cand.candidate_id = "subq_repair_" + model + "_r" + std::to_string(repair.round);
+            const std::string actual_model = r.model.empty() ? model : r.model;
+            cand.candidate_id = "subq_repair_" + actual_model + "_r" + std::to_string(repair.round);
             cand.think_tokens = {" thinking",
                                  reasoning.empty() ? "(no reasoning returned)" : reasoning,
                                  "</think>"};
@@ -4305,7 +4383,7 @@ int run_pipeline_cycle_once(const PipelineCycleOptions& opt, const char* argv0,
                                    cyber::fleet::subq_recovery_source_name(rec.source);
             set_prm_prior(cand, "subq-repair", 0.75);
             cand.model_provider     = provider_arm(repair_provider);
-            cand.model_name         = r.model.empty() ? model : r.model;
+            cand.model_name         = actual_model;
             cand.model_task_class   = cyber::pipeline::modelplane::kTaskRepair;
             cand.model_prompt_text  = prompt.str();
             cand.model_response_text =
