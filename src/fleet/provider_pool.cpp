@@ -944,6 +944,21 @@ std::vector<PoolResult> ProviderPool::dispatch_all(const std::vector<PoolDispatc
                           spec.model_ids.empty() ? std::string{} : spec.model_ids.front(), 0.0,
                           dispatch.context_tokens);
         }
+        /* Explicit provider pin (fan-out producers such as the proposer): keep
+         * only the pinned provider's choices so the primary provider is not
+         * called once per sweep slot. Empty keeps ranked routing byte-identical. */
+        if (!dispatch.preferred_provider.empty()) {
+            entry.choices.erase(
+                std::remove_if(entry.choices.begin(), entry.choices.end(),
+                               [&](const Choice& c) {
+                                   return c.provider != dispatch.preferred_provider;
+                               }),
+                entry.choices.end());
+            if (entry.choices.empty() && entry.result.reason.empty()) {
+                entry.result.reason =
+                    "NODATA:preferred-provider-unavailable:" + dispatch.preferred_provider;
+            }
+        }
         /* Keep the decision receipt even if a later ranking filter removes
          * the row that carried it: the dispatch must still be able to say
          * "escalated", never imply a certain answer. */

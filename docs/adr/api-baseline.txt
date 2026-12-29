@@ -26614,6 +26614,7 @@ include/cyber/provider_pool.hpp	var	cyber::fleet::PoolDispatch::json_schema_gram
 include/cyber/provider_pool.hpp	var	cyber::fleet::PoolDispatch::max_tokens	int
 include/cyber/provider_pool.hpp	var	cyber::fleet::PoolDispatch::needs_tools	bool
 include/cyber/provider_pool.hpp	var	cyber::fleet::PoolDispatch::preferred_model	std::string
+include/cyber/provider_pool.hpp	var	cyber::fleet::PoolDispatch::preferred_provider	std::string
 include/cyber/provider_pool.hpp	var	cyber::fleet::PoolDispatch::prev_verifier_passed	bool
 include/cyber/provider_pool.hpp	var	cyber::fleet::PoolDispatch::prev_verifier_ran	bool
 include/cyber/provider_pool.hpp	var	cyber::fleet::PoolDispatch::privacy_strict	bool

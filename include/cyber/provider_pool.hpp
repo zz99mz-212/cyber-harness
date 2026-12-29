@@ -175,6 +175,13 @@ struct PoolDispatch {
      * bound) so a synthesis/repair turn cannot ramble to the whole window. */
     int         max_tokens = 0;
 
+    /* Optional provider pin for fan-out producers (for example the ideation
+     * proposer's one-dispatch-per-provider sweep). When set, the pool keeps
+     * only that provider's choices for this dispatch instead of re-routing
+     * every sweep slot onto the primary provider; sibling models of the same
+     * provider remain fallback choices. Empty keeps normal ranked routing. */
+    std::string preferred_provider;
+
     /* Speculative decoding for this dispatch (Plan 30 REQ-30-50). Default
      * OFF: the dispatch follows the legacy target-only path. */
     SpeculativeConfig speculative;

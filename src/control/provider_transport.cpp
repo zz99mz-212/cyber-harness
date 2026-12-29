@@ -3533,6 +3533,10 @@ invent::IdeationProposer make_pool_proposer(ProviderPool& pool,
             dispatch.prompt_sha     = prompt_sha;
             dispatch.context_tokens = context_tokens;
             dispatch.json_schema_grammar = grammar;
+            /* Pin each fan-out slot to its own provider; otherwise the ranked
+             * router sends every slot to the primary local model and the same
+             * prompt is generated N times. */
+            dispatch.preferred_provider = spec.name;
             /* Bounded research output. Without an explicit cap the transport
              * derives the 18k-token window share and a local 9B model can
              * spend minutes rambling past the JSON answer; 4k tokens is ample

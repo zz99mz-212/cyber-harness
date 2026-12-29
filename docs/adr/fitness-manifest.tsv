@@ -8,9 +8,9 @@ allowlist_growth_threshold 2
 adr_minimum 8
 # Legacy absolute baseline (kept for the schema-2 trend history and
 # non-git roots; the live ratchet is nodata_head).
-nodata_baseline 3852 8128
+nodata_baseline 3853 8129
 # HEAD-relative NODATA baseline; re-record with --update-head-baseline.
-nodata_head 6107706a36ee33e3c239d4fb7bdc99f072ae0d95 3840 8047
+nodata_head a43ae1f6a3a3e3b82f7255c713136d6941a5d35c 3853 8129
 # Headers with no src/<name>.cpp: header-only or implemented elsewhere.
 header_only agent_db_adapter
 header_only alloc_guard
