@@ -49,9 +49,14 @@ the output of this project:
    [ADR-0001](docs/adr/0001-modular-monolith-eleven-planes.md).
 6. **Rights default-deny.** `UnknownQuarantine` material is never exported,
    packed, or trained on.
-7. **No secrets in the tree.** Provider keys are read from the environment or
-   a mode-600, gitignored `.env`; `api_key_env` names the variable, never the
-   secret itself.
+7. **No secrets in the tree.** Provider keys are read from the environment
+   (or a mode-600, gitignored `.env`), with the user's installed OpenCode auth
+   store (`~/.local/share/opencode/auth.json`, overridable with
+   `OPENCODE_AUTH_PATH`) imported at startup for variables that are not already
+   set; `api_key_env` names the variable, never the secret itself. Local
+   `cyber_llama` inference is primary; OpenCode Go (`deepseek-v4.1-flash`) is
+   only a sparse, receipted fallback after the local catalog is exhausted. See
+   [docs/OPERATIONS.md](docs/OPERATIONS.md) §8.
 
 ## Architecture at a glance
 

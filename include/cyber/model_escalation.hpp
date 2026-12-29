@@ -75,6 +75,17 @@ struct EscalationConfig {
     std::string catalog_path;
     std::string current_model;
     uint64_t    min_context_tokens = 16'384;
+
+    /* Optional cloud fallback after the local ladder is exhausted. Disabled
+     * by default; the daemon enables it only with an available OpenCode Go
+     * credential so local inference remains primary and cloud use is sparse
+     * (one active cloud work item, bounded total per run). */
+    bool        cloud_fallback_enabled = false;
+    bool        cloud_fallback_credentials_available = false;
+    std::string cloud_fallback_provider = "opencode-go";
+    std::string cloud_fallback_model = "deepseek-v4.1-flash";
+    uint32_t    cloud_max_active = 1;
+    uint32_t    cloud_max_total = 2;
 };
 
 /* Parses config/model_catalog.tsv: one model per line,

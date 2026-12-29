@@ -462,3 +462,79 @@ explicit development toggle (state file
   mode admitted a run (`OK:dev-mode` vs `OK:sleep-window-override`).
 - Tests isolate themselves by pointing `CYBER_LLAMA_DEV_MODE_FILE` at an absent
   path, so a developer's ON toggle never corrupts the fail-closed tests.
+
+---
+
+## 8. Provider credentials and local-first inference
+
+### Installed OpenCode credentials
+
+The harness imports provider credentials from the installed OpenCode auth
+store at process startup (`cyberd` and `cyber` call
+`cyber::auth::import_opencode_auth()` before provider setup):
+
+1. **Environment wins.** If the documented variable is already set
+   (`OPENCODE_GO_API_KEY`, `OPENCODE_ZEN_API_KEY`, `OPENCODE_API_KEY`, ...),
+   that value is used and the store never overwrites it.
+2. Otherwise the store path is resolved as:
+   - `$OPENCODE_AUTH_PATH` when non-empty,
+   - else `$XDG_DATA_HOME/opencode/auth.json`,
+   - else `~/.local/share/opencode/auth.json`.
+3. Each store entry is `{"<provider-id>": {"type": "api", "key": "..."}}`.
+   The documented mapping exports the key into the provider variable:
+   - `opencode-go` -> `OPENCODE_GO_API_KEY`
+   - `opencode` -> `OPENCODE_API_KEY` and `OPENCODE_ZEN_API_KEY`
+
+Only provider names and counts are logged (`provider_auth source=... imported=
+... already_set=... skipped=... providers=opencode,opencode-go`); key values
+are never returned, printed, logged, or written into receipts. A
+missing/malformed store is a typed `NODATA:auth-store-*` reason, never an empty
+success and never a crash. `config/providers.toml` has no secrets:
+`api_key_env` names the variable.
+
+### Local inference is primary
+
+- `default_provider = "cyber_llama"` on loopback
+  (`http://127.0.0.1:8080/v1`), with the locality policy preferring local
+  models and the dynamic `ModelPortfolio` ranking the local catalog per task.
+- Campaign launchers do **not** strip OpenCode credentials (so the installed
+  auth store is available when cloud escalation is actually needed), but they
+  set `CYBER_CLOUD_ESCALATION_ONLY=1`: when a local model fits, routine local
+  dispatches never fail over to cloud after a local validation/rejection or
+  transient error; cloud remains only for explicit escalation or when no local
+  model fits the context.
+- The local escalation ladder is exhausted first:
+  `NVIDIA-Nemotron-3-Nano-4B-Q8_0` -> `Qwen3.5-9B-Q4_K_M` (slow
+  partial-offload/looped rungs are skipped for >32k-context work).
+
+### OpenCode Go is a sparse, receipted fallback
+
+After the local catalog ladder has no eligible strictly-better rung, the meta
+orchestrator may queue the work for **OpenCode Go** (`opencode-go`,
+`deepseek-v4.1-flash`) — only when an OpenCode Go credential was imported or
+set. This is deliberately sparse:
+
+- disabled automatically when `OPENCODE_GO_API_KEY` is absent
+  (`cloud_credentials=NODATA:opencode-go-key-unavailable` in the startup line),
+- at most **1 active** cloud-escalated work item at a time
+  (`cloud_max_active = 1`),
+- at most **2 cloud escalations total** per daemon run (`cloud_max_total = 2`),
+- only after repeated local failure/attempt exhaustion and an exhausted local
+  catalog; a work item that has already been escalated to cloud is not
+  re-queued to cloud again,
+- recorded in `model_escalations.tsv` with a `cloud-fallback:`-tagged reason
+  and in the meta ledger as `queued-cloud:work=...:provider=opencode-go:
+  model=deepseek-v4.1-flash:from=<local>:reason=<original>`.
+
+The startup log prints the policy without secrets:
+
+```text
+model_escalation enabled=1 ... cloud=opencode-go/deepseek-v4.1-flash
+  cloud_credentials=available cloud_max_active=1 cloud_max_total=2 ...
+```
+
+Cut-wire: removing the credential leaves `cloud_credentials=NODATA:...` and
+cloud escalation is refused; clearing the local catalog/portfolio leaves cloud
+unreachable without the explicit escalation policy. Unsetting
+`CYBER_CLOUD_ESCALATION_ONLY` reverts to the registry's general failover
+behavior for non-campaign use.

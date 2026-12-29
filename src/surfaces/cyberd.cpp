@@ -7816,6 +7816,18 @@ int main(int argc, char** argv) {
                 ecfg.min_context_tokens =
                     context_budget.usable_tokens > 0 ? context_budget.usable_tokens
                                                      : 16384;
+                /* Local ladder first; OpenCode Go (DeepSeek V4.1 Flash) is a
+                 * sparse fallback only after the local catalog is exhausted.
+                 * Credentials come from the environment or the installed
+                 * OpenCode auth store imported at startup; no key is printed. */
+                ecfg.cloud_fallback_enabled = true;
+                ecfg.cloud_fallback_provider = "opencode-go";
+                ecfg.cloud_fallback_model = "deepseek-v4.1-flash";
+                ecfg.cloud_max_active = 1;
+                ecfg.cloud_max_total = 2;
+                const char* go_key = std::getenv("OPENCODE_GO_API_KEY");
+                ecfg.cloud_fallback_credentials_available =
+                    go_key != nullptr && go_key[0] != '\0';
                 std::string ec_err;
                 const bool ec_ok = orch.set_escalation_config(ecfg, &ec_err);
                 std::cout << "model_escalation enabled=" << (ec_ok ? 1 : 0)
@@ -7825,6 +7837,10 @@ int main(int argc, char** argv) {
                           << (ecfg.current_model.empty() ? std::string("NODATA:unset")
                                                          : ecfg.current_model)
                           << " min_context=" << ecfg.min_context_tokens
+                          << " cloud=" << ecfg.cloud_fallback_provider << "/" << ecfg.cloud_fallback_model
+                          << " cloud_credentials=" << (ecfg.cloud_fallback_credentials_available ? "available" : "NODATA:opencode-go-key-unavailable")
+                          << " cloud_max_active=" << ecfg.cloud_max_active
+                          << " cloud_max_total=" << ecfg.cloud_max_total
                           << " entries=" << orch.escalations().size()
                           << " status="
                           << (ec_ok ? std::string("ok")

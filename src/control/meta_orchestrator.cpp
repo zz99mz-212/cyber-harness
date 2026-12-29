@@ -1811,6 +1811,46 @@ void allocate_caps(uint64_t usable_tokens, const CapShare (&shares)[N]) {
             static_cast<uint64_t>(tokens) * kPromptBytesPerToken);
     }
 }
+
+bool cloud_fallback_entry(const EscalationEntry& e, const std::string& cloud_model) {
+    if (!cloud_model.empty() && e.requested_model == cloud_model) return true;
+    return e.reason.rfind("cloud-fallback:", 0) == 0;
+}
+
+bool cloud_fallback_allowed(const EscalationConfig& cfg,
+                            const std::vector<EscalationEntry>& entries,
+                            const std::string& current_model) {
+    if (!cfg.enabled || !cfg.cloud_fallback_enabled ||
+        !cfg.cloud_fallback_credentials_available) {
+        return false;
+    }
+    if (cfg.cloud_fallback_provider.empty() || cfg.cloud_fallback_model.empty()) {
+        return false;
+    }
+    if (current_model == cfg.cloud_fallback_model) return false;
+    uint32_t active = 0;
+    uint32_t total = 0;
+    for (const EscalationEntry& e : entries) {
+        if (!cloud_fallback_entry(e, cfg.cloud_fallback_model)) continue;
+        ++total;
+        if (e.status == "pending" || e.status == "claimed") ++active;
+    }
+    return active < cfg.cloud_max_active && total < cfg.cloud_max_total;
+}
+
+std::string cloud_prefixed_reason(std::string reason) {
+    constexpr const char* kPrefix = "cloud-fallback:";
+    if (reason.rfind(kPrefix, 0) == 0) return reason;
+    return std::string(kPrefix) + reason;
+}
+
+std::string strip_cloud_prefix(std::string reason) {
+    constexpr const char* kPrefix = "cloud-fallback:";
+    if (reason.rfind(kPrefix, 0) == 0) {
+        return reason.substr(std::char_traits<char>::length(kPrefix));
+    }
+    return reason;
+}
 } // namespace
 
 PromptCaps synthesis_prompt_caps(const ContextBudget& budget) {
@@ -1927,15 +1967,26 @@ std::vector<std::string> MetaOrchestrator::apply_model_escalations(WorldState& s
             const std::string current = !e.current_model.empty()
                                             ? e.current_model
                                             : escalation_config_.current_model;
-            const std::string next = select_next_catalog_model(
+            std::string next = select_next_catalog_model(
                 escalation_catalog_, current, escalation_config_.min_context_tokens, &nodata);
+            bool cloud = false;
+            if (next.empty() && w != nullptr &&
+                w->model_override != escalation_config_.cloud_fallback_model &&
+                cloud_fallback_allowed(escalation_config_, escalation_entries_, current)) {
+                next = escalation_config_.cloud_fallback_model;
+                cloud = true;
+                e.reason = cloud_prefixed_reason(e.reason);
+            }
             if (next.empty()) continue;
             e.requested_model = next;
             e.status = "pending";
             e.updated_ns = now;
             changed = true;
-            const std::string note = "promote-exhausted:" + e.work_id + ":from=" +
-                                     current + ":to=" + next;
+            const std::string note =
+                cloud ? ("promote-exhausted-cloud:" + e.work_id + ":provider=" +
+                         escalation_config_.cloud_fallback_provider + ":model=" + next +
+                         ":from=" + current)
+                      : ("promote-exhausted:" + e.work_id + ":from=" + current + ":to=" + next);
             notes.push_back(note);
             append_ledger_line("\"model_escalation\":\"" + json_escape(note) + "\"");
         }
@@ -1947,7 +1998,8 @@ std::vector<std::string> MetaOrchestrator::apply_model_escalations(WorldState& s
             w->repeated_failures = 0;
             w->last_failure_class.clear();
             if (!e.reason.empty()) {
-                state.failure_counts.erase(MetaOrchestrator::failure_class(e.reason));
+                state.failure_counts.erase(
+                    MetaOrchestrator::failure_class(strip_cloud_prefix(e.reason)));
             }
             if (g != nullptr) {
                 if (g->state == GoalState::Retired && g->receipt_sha.empty()) {
@@ -2053,37 +2105,63 @@ bool MetaOrchestrator::try_escalate_decision(WorldState& state, MetaDecision& d,
     e->receipt_sha.clear();
 
     std::string nodata;
-    const std::string next = select_next_catalog_model(
+    std::string next = select_next_catalog_model(
         escalation_catalog_, current, escalation_config_.min_context_tokens, &nodata);
+    bool cloud = false;
+    if (next.empty() &&
+        cloud_fallback_allowed(escalation_config_, escalation_entries_, current)) {
+        next = escalation_config_.cloud_fallback_model;
+        cloud = true;
+    }
     const std::string goal_id = w->goal_id;
     if (!next.empty()) {
         e->requested_model = next;
         e->status = "claimed";
+        if (cloud) e->reason = cloud_prefixed_reason(orig_reason);
         w->model_override = next;
         w->state = WorkState::Pending;
         w->attempts = 0;
         w->repeated_failures = 0;
         w->last_failure_class.clear();
-        w->last_reason = "escalated-model:from=" + current + ":to=" + next;
+        w->last_reason = cloud
+                             ? ("escalated-cloud:provider=" +
+                                escalation_config_.cloud_fallback_provider + ":from=" +
+                                current + ":to=" + next)
+                             : ("escalated-model:from=" + current + ":to=" + next);
         if (g != nullptr && g->state != GoalState::Retired) {
             g->parked = false;
             g->park_reason.clear();
         }
         state.failure_counts.erase(fc);
         d.action = MetaAction::Escalate;
-        d.reason = "escalated-model:" + next + ":from=" + current + ":" + orig_reason;
-        d.hypothesis = "local attempt/repair budget exhausted under " + current +
-                       "; queued work for better catalog model " + next;
         d.retire_goal_id.clear();
         d.retire_reason.clear();
         d.park_goal_id.clear();
         d.park_goal_reason.clear();
         d.follow_up.reset();
-        append_ledger_line(
-            "\"model_escalation\":\"queued:work=" + json_escape(w->id) +
-            ":goal=" + json_escape(goal_id) + ":from=" + json_escape(current) +
-            ":to=" + json_escape(next) + ":attempts=" + std::to_string(e->attempts) +
-            ":reason=" + json_escape(orig_reason) + "\"");
+        if (cloud) {
+            d.reason = "escalated-cloud:" + escalation_config_.cloud_fallback_provider + "/" +
+                       next + ":from=" + current + ":" + orig_reason;
+            d.hypothesis = "local catalog exhausted under " + current +
+                           "; invoking OpenCode Go sparingly via " +
+                           escalation_config_.cloud_fallback_provider + "/" + next;
+            append_ledger_line(
+                "\"model_escalation\":\"queued-cloud:work=" + json_escape(w->id) +
+                ":goal=" + json_escape(goal_id) + ":provider=" +
+                json_escape(escalation_config_.cloud_fallback_provider) +
+                ":model=" + json_escape(next) + ":from=" + json_escape(current) +
+                ":attempts=" + std::to_string(e->attempts) +
+                ":reason=" + json_escape(orig_reason) + "\"");
+        } else {
+            d.reason = "escalated-model:" + next + ":from=" + current + ":" + orig_reason;
+            d.hypothesis = "local attempt/repair budget exhausted under " + current +
+                           "; queued work for better catalog model " + next;
+            append_ledger_line(
+                "\"model_escalation\":\"queued:work=" + json_escape(w->id) +
+                ":goal=" + json_escape(goal_id) + ":from=" + json_escape(current) +
+                ":to=" + json_escape(next) + ":attempts=" + std::to_string(e->attempts) +
+                ":reason=" + json_escape(orig_reason) + "\"");
+        }
     } else {
         e->requested_model.clear();
         e->status = "exhausted";

@@ -369,6 +369,105 @@ void test_rights_denial_not_escalated() {
     CHECK(o.escalations().empty());
 }
 
+void test_cloud_fallback_is_sparse_and_local_first() {
+    const fs::path dir = scratch_dir("cloud");
+    EscalationConfig cfg = enabled_config(dir, "qwen\tcyber_llama\t50\t80000\n");
+    cfg.cloud_fallback_enabled = true;
+    cfg.cloud_fallback_credentials_available = true;
+    cfg.cloud_fallback_provider = "opencode-go";
+    cfg.cloud_fallback_model = "deepseek-v4.1-flash";
+    cfg.cloud_max_active = 1;
+    cfg.cloud_max_total = 2;
+
+    MetaOrchestrator o;
+    std::string err;
+    CHECK(o.set_escalation_config(cfg, &err));
+
+    WorldState s;
+    s.goals = {goal("g1")};
+    WorkItem w1 = item("w1", "g1", WorkState::FailedNodata);
+    w1.attempts = 5;
+    w1.last_reason = "T4_CLAIM_SYNTH_REJECTED";
+    s.queue = {w1};
+
+    /* Local ladder exhausted (qwen is the only rung) and a credential is
+     * available -> cloud fallback is queued sparingly with a typed reason. */
+    const MetaDecision d1 = o.run_once(s, [](const WorkItem&) {
+        return MetaCycleOutcome{};
+    });
+    CHECK(d1.action == MetaAction::Escalate);
+    CHECK(d1.reason.rfind(
+              "escalated-cloud:opencode-go/deepseek-v4.1-flash:from=qwen:", 0) == 0);
+    CHECK(s.queue[0].state == WorkState::Pending);
+    CHECK(s.queue[0].model_override == "deepseek-v4.1-flash");
+    std::vector<EscalationEntry> entries;
+    CHECK(cyber::meta::load_escalation_queue(cfg.queue_path, &entries, &err));
+    CHECK(entries.size() == 1);
+    if (!entries.empty()) {
+        CHECK(entries[0].status == "claimed");
+        CHECK(entries[0].requested_model == "deepseek-v4.1-flash");
+        CHECK(entries[0].reason.rfind("cloud-fallback:", 0) == 0);
+    }
+
+    /* Seal the first cloud-assisted work item. */
+    (void)o.run_once(s, [&](const WorkItem&) {
+        MetaCycleOutcome out;
+        out.sealed = true;
+        out.receipt_sha = "cloud-receipt-1";
+        out.reason = "sealed";
+        return out;
+    });
+    (void)o.run_once(s, [](const WorkItem&) { return MetaCycleOutcome{}; });
+
+    /* A second failed work item may use the second (last) cloud slot. */
+    s.goals.push_back(goal("g2"));
+    WorkItem w2 = item("w2", "g2", WorkState::FailedNodata);
+    w2.attempts = 5;
+    w2.last_reason = "T4_CLAIM_SYNTH_REJECTED";
+    s.queue.push_back(w2);
+    const MetaDecision d2 = o.run_once(s, [](const WorkItem&) { return MetaCycleOutcome{}; });
+    CHECK(d2.action == MetaAction::Escalate);
+    CHECK(d2.reason.rfind("escalated-cloud:opencode-go/deepseek-v4.1-flash:", 0) == 0);
+    (void)o.run_once(s, [&](const WorkItem&) {
+        MetaCycleOutcome out;
+        out.sealed = true;
+        out.receipt_sha = "cloud-receipt-2";
+        out.reason = "sealed";
+        return out;
+    });
+    (void)o.run_once(s, [](const WorkItem&) { return MetaCycleOutcome{}; });
+
+    /* Third work item: cloud total cap is reached -> typed exhausted, no
+     * further cloud call. */
+    s.goals.push_back(goal("g3"));
+    WorkItem w3 = item("w3", "g3", WorkState::FailedNodata);
+    w3.attempts = 5;
+    w3.last_reason = "T4_CLAIM_SYNTH_REJECTED";
+    s.queue.push_back(w3);
+    const MetaDecision d3 = o.run_once(s, [](const WorkItem&) { return MetaCycleOutcome{}; });
+    CHECK(d3.action == MetaAction::Escalate);
+    CHECK(d3.reason.find("escalated-cloud:") == std::string::npos);
+    CHECK(d3.reason.find("NODATA:no-better-catalog-model:qwen") != std::string::npos);
+
+    /* Without a credential the same local exhaustion never selects cloud. */
+    EscalationConfig no_cred = enabled_config(scratch_dir("cloud_nocred"),
+                                               "qwen\tcyber_llama\t50\t80000\n");
+    no_cred.cloud_fallback_enabled = true;
+    no_cred.cloud_fallback_credentials_available = false;
+    MetaOrchestrator o2;
+    CHECK(o2.set_escalation_config(no_cred, &err));
+    WorldState s2;
+    s2.goals = {goal("g4")};
+    WorkItem w4 = item("w4", "g4", WorkState::FailedNodata);
+    w4.attempts = 5;
+    w4.last_reason = "T4_CLAIM_SYNTH_REJECTED";
+    s2.queue = {w4};
+    const MetaDecision d4 = o2.run_once(s2, [](const WorkItem&) { return MetaCycleOutcome{}; });
+    CHECK(d4.action == MetaAction::Escalate);
+    CHECK(d4.reason.find("escalated-cloud:") == std::string::npos);
+    CHECK(d4.reason.find("NODATA:no-better-catalog-model:qwen") != std::string::npos);
+}
+
 void test_missing_catalog_keeps_legacy_policy() {
     const fs::path dir = scratch_dir("nocatalog");
     EscalationConfig cfg;
@@ -403,6 +502,7 @@ int main() {
     test_queue_roundtrip();
     test_escalation_requeue_and_seal();
     test_exhausted_queue_promotes_on_catalog_update();
+    test_cloud_fallback_is_sparse_and_local_first();
     test_rights_denial_not_escalated();
     test_missing_catalog_keeps_legacy_policy();
     std::cout << "test_model_escalation checks=" << g_checks << " fail=" << g_fail

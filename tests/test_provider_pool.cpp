@@ -2119,6 +2119,50 @@ void test_pool_hybrid_advisory_100_tasks(const fs::path& dir) {
     CHECK(tracker.calls_of("opencode-go") == 0);
 }
 
+void test_sparse_cloud_guard(const fs::path& dir) {
+    EnvGuard sparse_env("CYBER_CLOUD_ESCALATION_ONLY");
+    EnvGuard hour_env("CYBER_LMSTUDIO_HOUR");
+    EnvGuard hybrid_env("CYBER_HYBRID_ROUTER");
+    sparse_env.set("1");
+    hour_env.set("14");
+    hybrid_env.clear();
+
+    const std::string config = write_config(dir, "sparse_cloud_pool", kHybridPoolProviders);
+    Rig rig;
+    CHECK(setup(rig, config));
+    rig.router.set_now(epoch_at_local_hour(14));
+    set_low_latency(rig, 10);
+
+    Tracker      tracker;
+    ProviderPool pool(rig.registry, rig.router,
+                      limits_with({{"cyber_llama", 2}, {"opencode-go", 1}}, 1),
+                      &rig.tunables);
+    const auto results = pool.dispatch_all(
+        {make_dispatch("sparse1", "chat", 1000)},
+        make_executor(tracker, {{"local-small", "ERejected:bad-local"},
+                                {"local-large", "ERejected:bad-local"}}));
+    CHECK(results.size() == 1);
+    CHECK(!results[0].ok);
+    CHECK(tracker.calls_of("opencode-go") == 0);
+    if (!results.empty()) {
+        CHECK(results[0].attempt_log.find("opencode-go") == std::string::npos);
+    }
+
+    /* Explicit strict cloud escalation still reaches OpenCode Go. */
+    PoolDispatch strict = make_dispatch("sparse2", "chat", 1000);
+    strict.preferred_model        = "go-primary";
+    strict.strict_preferred_model = true;
+    Tracker      tracker2;
+    ProviderPool pool2(rig.registry, rig.router,
+                       limits_with({{"cyber_llama", 2}, {"opencode-go", 1}}, 1),
+                       &rig.tunables);
+    const auto strict_results = pool2.dispatch_all({strict}, make_executor(tracker2));
+    CHECK(strict_results.size() == 1);
+    CHECK(strict_results[0].ok);
+    CHECK(strict_results[0].provider == "opencode-go");
+    CHECK(tracker2.calls_of("opencode-go") == 1);
+}
+
 void test_pool_hybrid_enforced_quiet_hours(const fs::path& dir) {
     EnvGuard hybrid_env("CYBER_HYBRID_ROUTER");
     EnvGuard hour_env("CYBER_LMSTUDIO_HOUR");
@@ -2574,6 +2618,7 @@ int main(int argc, char** argv) {
     /* R146: ProviderPool dispatch goes through ModelRouter::choose()
      * (hybrid + LEVI gated), advisory default byte-identical winner. */
     test_pool_hybrid_advisory_100_tasks(dir);
+    test_sparse_cloud_guard(dir);
     test_pool_hybrid_enforced_quiet_hours(dir);
     test_pool_hybrid_enforced_dev_mode_allows_local(dir);
     test_pool_hybrid_enforced_quarantine_blocks_cloud(dir);
