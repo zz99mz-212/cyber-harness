@@ -1965,6 +1965,7 @@ bool ProviderRegistry::load(const std::string&         path,
     bool in_provider = false;
     bool in_routing  = false;
     bool probe_capabilities = false;
+    std::string default_provider;
     std::string raw_line;
     while (std::getline(file, raw_line)) {
         const std::string line = trim_ascii(strip_toml_comment(raw_line));
@@ -1985,13 +1986,19 @@ bool ProviderRegistry::load(const std::string&         path,
         }
         if (!in_provider) {
             /* [routing] is the only non-provider section read here: the
-             * capability probe switch. Everything else is another plane's. */
+             * default provider preference and the capability probe switch.
+             * Everything else is another plane's. */
             if (in_routing) {
                 const size_t eq = line.find('=');
                 if (eq != std::string::npos) {
                     const std::string key = trim_ascii(line.substr(0, eq));
                     const std::string value = trim_ascii(line.substr(eq + 1));
-                    if (key == "probe_capabilities") parse_bool(value, &probe_capabilities);
+                    if (key == "probe_capabilities") {
+                        parse_bool(value, &probe_capabilities);
+                    } else if (key == "default_provider") {
+                        default_provider = parse_toml_string(value);
+                        if (lower_ascii(default_provider) == "auto") default_provider.clear();
+                    }
                 }
             }
             continue;
@@ -2084,6 +2091,7 @@ bool ProviderRegistry::load(const std::string&         path,
         }
     }
     probe_capabilities_ = probe_capabilities;
+    default_provider_   = default_provider;
     limits_ = limits;
     limits_path_ = limits_path;
     last_requested_.clear();
@@ -2682,6 +2690,19 @@ const ProviderSpec* ProviderRegistry::select(const std::string& requested) const
             return spec;
         } else {
             last_skipped_ = std::string("requested-") + reason;
+        }
+    }
+
+    if (!default_provider_.empty()) {
+        const ProviderSpec* spec = find(default_provider_);
+        if (spec == nullptr) {
+            last_skipped_ = "default-unknown";
+        } else if (const char* reason = skip_reason(*spec, now); reason == nullptr) {
+            last_selected_ = spec->name;
+            last_reason_   = "default-provider";
+            return spec;
+        } else {
+            last_skipped_ = std::string("default-") + reason;
         }
     }
 

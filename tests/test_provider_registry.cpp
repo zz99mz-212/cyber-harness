@@ -413,6 +413,51 @@ void test_select_and_failover() {
     CHECK(chosen != nullptr && chosen->name == "high");
 }
 
+void test_default_provider_selection() {
+    const std::string path = write_temp("default_provider", R"TOML(
+[routing]
+default_provider = "local"
+
+[[provider]]
+name = "cloud"
+kind = "openai_compatible"
+base_url = "https://cloud.example/v1"
+api_key_env = "TEST_PROVIDER_KEY"
+model_ids = ["cloud-model"]
+context_window_tokens = 200000
+priority = 100
+enabled = true
+
+[[provider]]
+name = "local"
+kind = "openai_compatible"
+base_url = "http://127.0.0.1:8080/v1"
+api_key_env = "TEST_PROVIDER_KEY"
+model_ids = ["local-model"]
+context_window_tokens = 73728
+priority = 10
+enabled = true
+)TOML");
+    cyber::fleet::ProviderRegistry reg;
+    std::string err;
+    CHECK(reg.load(path, &err));
+
+    /* The configured default provider wins over a higher-priority cloud row,
+     * while an explicit request still selects cloud as an option. */
+    const auto* chosen = reg.select();
+    CHECK(chosen != nullptr && chosen->name == "local");
+    CHECK(contains(reg.receipt(), "\"reason\":\"default-provider\""));
+    chosen = reg.select("cloud");
+    CHECK(chosen != nullptr && chosen->name == "cloud");
+    CHECK(contains(reg.receipt(), "\"reason\":\"requested\""));
+
+    /* Local unavailable: failover walks the priority table to cloud. */
+    reg.mark_unavailable("local", "test");
+    chosen = reg.select();
+    CHECK(chosen != nullptr && chosen->name == "cloud");
+    CHECK(contains(reg.receipt(), "default-unavailable"));
+}
+
 void test_failover_sleep_zone_with_injected_hour() {
     const std::string path = write_temp("sleep_zone", R"TOML(
 [[provider]]
@@ -2817,6 +2862,7 @@ int main() {
     test_load_valid_and_context_registration();
     test_iso_and_expiry();
     test_select_and_failover();
+    test_default_provider_selection();
     test_failover_sleep_zone_with_injected_hour();
     test_failover_sleep_zone_typed_reason();
     test_mark_unavailable();

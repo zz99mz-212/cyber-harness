@@ -35,6 +35,7 @@
 #include "cyber/json_lite.hpp"
 #include "cyber/lmstudio.hpp"
 #include "cyber/load_profile.hpp"
+#include "cyber/model_router.hpp"
 #include "cyber/provider_registry.hpp"
 #include "cyber/subq_client.hpp"
 
@@ -43,6 +44,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -241,6 +243,63 @@ void run_providers() {
           std::to_string(enabled_retired_endpoint));
     check(lmstudio == nullptr || !(lmstudio->enabled),
           "lmstudio provider cannot be selected by default");
+
+    /* Local inference is primary; cloud entries remain explicit options or
+     * failover when the local provider is unavailable. */
+    const ProviderSpec* default_selected = reg.select();
+    check(default_selected != nullptr && default_selected->name == "cyber_llama",
+          "cyber_llama is the default selected provider",
+          default_selected != nullptr ? default_selected->name : "none");
+    check(reg.receipt().find("\"reason\":\"default-provider\"") != std::string::npos,
+          "default selection is recorded as the configured local default");
+    const ProviderSpec* explicit_cloud = reg.select("opencode-go");
+    check(explicit_cloud != nullptr && explicit_cloud->name == "opencode-go",
+          "cloud provider remains an explicit option");
+    {
+        ProviderRegistry fallback;
+        std::string fallback_err;
+        check(fallback.load(path.string(), &fallback_err),
+              "providers.toml loads for local-unavailable fallback");
+        fallback.mark_unavailable("cyber_llama", "test");
+        const ProviderSpec* fallback_selected = fallback.select();
+        check(fallback_selected != nullptr &&
+                  fallback_selected->name == "opencode-go",
+              "cloud is failover only when local is unavailable",
+              fallback_selected != nullptr ? fallback_selected->name : "none");
+    }
+
+    /* The shipped router config prefers local even against cloud task-class
+     * affinity, while keeping cloud rows selectable. */
+    {
+        cyber::control::ModelRouter router;
+        std::string router_err;
+        const bool router_loaded = router.load(path.string(), router_err);
+        check(router_loaded, "providers.toml loads through ModelRouter",
+              router_err);
+        if (router_loaded) {
+            const cyber::control::LocalityPolicy policy = router.locality_policy();
+            check(policy.mode == cyber::control::LocalityPolicyMode::Latency,
+                  "shipped locality_policy is latency (local preference)");
+            check(policy.local_bonus == 50.0,
+                  "shipped locality_local_bonus makes local primary",
+                  std::to_string(policy.local_bonus));
+            std::time_t   now_t = std::time(nullptr);
+            std::tm       local_tm{};
+            localtime_r(&now_t, &local_tm);
+            local_tm.tm_hour = 12;
+            local_tm.tm_min  = 0;
+            local_tm.tm_sec  = 0;
+            router.set_now(static_cast<int64_t>(std::mktime(&local_tm)));
+            cyber::control::RouteRequest req;
+            req.task_class     = "codegen";
+            req.goal_kind      = "code";
+            req.context_tokens = 0;
+            const auto chosen = router.choose(req);
+            check(chosen.provider == "cyber_llama",
+                  "local provider outranks cloud affinity in the shipped router",
+                  chosen.provider + "/" + chosen.model + " " + chosen.reason);
+        }
+    }
 
     std::set<std::string> names;
     std::size_t models = 0;

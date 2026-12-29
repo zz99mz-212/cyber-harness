@@ -506,6 +506,7 @@ public:
                      std::string*       err = nullptr) const;
 
     /* requested wins when it exists, is enabled, unexpired and available;
+     * otherwise the configured [routing] default_provider when available;
      * otherwise the highest-priority available provider. Returns nullptr when
      * none is available. The decision (and any skip reason) is recorded for
      * receipt(). */
@@ -543,6 +544,8 @@ private:
     std::string                            limits_path_;
 
     bool                                   probe_capabilities_ = false;
+    /* [routing] default_provider (empty or "auto" = highest priority). */
+    std::string                            default_provider_;
 
     mutable std::string                    last_requested_;
     mutable std::string                    last_selected_;

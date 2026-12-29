@@ -7,13 +7,20 @@
 # facts: correct them here when a provider changes its surface.
 #
 # Selection: requested provider wins when enabled + unexpired + available,
-# else the highest-priority available provider. expires_iso8601 is a lease:
-# an expired or unreadable date is skipped and recorded in the receipt.
+# else the configured default_provider when available, else the
+# highest-priority available provider. expires_iso8601 is a lease: an expired
+# or unreadable date is skipped and recorded in the receipt.
+#
+# Local inference (cyber_llama on loopback) is the primary engine. Cloud
+# providers (opencode-go/opencode-zen) remain configured as optional failover
+# or explicitly requested surfaces. SubQ is retired (2026-12-21) and never a
+# default: a subq entry would fail closed with NODATA:provider-retired:subq.
 
 [routing]
-# Canonical routing policy (Plan 30 §7.4.1A). "auto" picks among every
-# active available provider. (SubQ retired 2026-12-21: no longer free.)
-default_provider = "auto"
+# Canonical routing policy (Plan 30 §7.4.1A). "cyber_llama" pins local
+# inference as the default selection; failover still walks the priority table
+# if the local provider is disabled, expired or marked unavailable.
+default_provider = "cyber_llama"
 cross_provider_failover = true
 # A model error retries sibling models before a provider is ever retired.
 retry_sibling_models_before_retire = true
@@ -25,7 +32,12 @@ token_cap_ban = true
 # Capability policy (see include/cyber/provider_registry.hpp). "none" is the
 # cut-wire: ranking is unchanged until an operator opts in. Other values:
 # "cost" (declared $/Mtok), "privacy" (prefer local), "latency" (prefer local).
-locality_policy = "none"
+# Local inference is primary: latency preference plus an explicit bonus keeps
+# local ahead of cloud task affinities; cloud remains the fallback when the
+# local provider is unavailable or explicitly requested.
+locality_policy = "latency"
+locality_local_bonus = 50.0
+locality_cloud_bonus = 0.0
 # An UNKNOWN capability is never assumed present: "annotate" keeps the model
 # with a typed NODATA in its reason, "exclude" drops it. A KNOWN-absent
 # capability is always excluded.

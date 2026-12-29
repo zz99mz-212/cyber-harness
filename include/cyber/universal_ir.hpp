@@ -250,7 +250,7 @@ std::optional<WireDialect>  wire_dialect_from_name(std::string_view name) noexce
 struct LoweringProfile {
     WireDialect      dialect = WireDialect::OpenAiStrictSchema;
     ReasoningChannel reasoning_channel = ReasoningChannel::None;
-    std::string      model_id = "subq-savant-1.4";
+    std::string      model_id = "local-model";
     /* reasoning_effort is emitted ONLY when the model supports it, and the
      * requested value is clipped to allowed_efforts. */
     bool                     supports_reasoning_effort = false;

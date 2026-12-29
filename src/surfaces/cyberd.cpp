@@ -3215,8 +3215,8 @@ struct PipelineCycleOptions {
     std::string symbol;
     std::string plan_id = "PLAN-001";
     std::string pillar  = "core";
-    std::string provider = "subq";
-    std::string model    = "subq-savant-1.4";
+    std::string provider = "cyber_llama";
+    std::string model    = "";
     std::string compile_cmd;
     std::string test_cmd;
     std::string bench_cmd;
@@ -5727,7 +5727,7 @@ int main(int argc, char** argv) {
     std::string pipeline_plan_id = "PLAN-001";
     std::string pipeline_pillar  = "core";
     std::string pipeline_provider = "auto";
-    std::string pipeline_model    = "subq-savant-1.4";
+    std::string pipeline_model    = "";
     std::string pipeline_compile_cmd;
     std::string pipeline_test_cmd;
     std::string pipeline_bench_cmd;
@@ -6423,15 +6423,37 @@ int main(int argc, char** argv) {
     }
 
     /* One dynamic budget for every phase: the selected provider's real window
-     * (SubQ Savant 4M, a configured provider row, LM Studio discovered) with a
-     * 75% high-water default, overridable by the operator. "auto" (the
-     * default) resolves to the provider the registry would actually select:
-     * the budget is never an "auto" placeholder row. */
+     * (the discovered local model, or a configured provider row) with a 75%
+     * high-water default, overridable by the operator. "auto" (the default)
+     * resolves to the provider the registry would actually select: the budget
+     * is never an "auto" placeholder row. */
     const cyber::fleet::ProviderSpec* const budget_selected = providers.select();
     const std::string budget_provider =
         (pipeline_provider.empty() || pipeline_provider == "auto")
-            ? (budget_selected != nullptr ? budget_selected->name : std::string("subq"))
+            ? (budget_selected != nullptr ? budget_selected->name
+                                          : std::string("cyber_llama"))
             : pipeline_provider;
+    /* Local-first default: when the operator did not pin a model, use the
+     * model discovered on the selected local endpoint (the server is the
+     * authority). Never fall back to a retired provider's model id. */
+    if (pipeline_model.empty()) {
+        const cyber::fleet::ProviderSpec* model_spec = budget_selected;
+        if (model_spec == nullptr || model_spec->name != budget_provider) {
+            for (const cyber::fleet::ProviderSpec& spec : providers.providers()) {
+                if (spec.name == budget_provider) {
+                    model_spec = &spec;
+                    break;
+                }
+            }
+        }
+        if (model_spec != nullptr) {
+            if (!model_spec->loaded_model.empty()) {
+                pipeline_model = model_spec->loaded_model;
+            } else if (!model_spec->model_ids.empty()) {
+                pipeline_model = model_spec->model_ids.front();
+            }
+        }
+    }
     const cyber::meta::ContextBudget context_budget = cyber::meta::resolve_context_budget(
         provider_limits, budget_provider, pipeline_model, context_token_budget,
         static_cast<std::size_t>(context_max_items));

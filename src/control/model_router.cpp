@@ -331,6 +331,19 @@ bool is_local_spec(const cyber::fleet::ProviderSpec& spec) {
     return spec.kind == "lmstudio" || cyber::tune::is_local_provider(spec.name);
 }
 
+/* Locality declared on the provider entry, used when the capability matrix
+ * has no per-model row yet (for example before local model discovery). */
+cyber::fleet::ModelLocality declared_locality(const cyber::fleet::ProviderSpec& spec) {
+    const std::string loc = lower(spec.caps.locality);
+    if (loc == "local") return cyber::fleet::ModelLocality::Local;
+    if (loc == "cloud") return cyber::fleet::ModelLocality::Cloud;
+    if (is_local_spec(spec)) return cyber::fleet::ModelLocality::Local;
+    if (lower(spec.kind) == "subq" || lower(spec.name) == "subq") {
+        return cyber::fleet::ModelLocality::Cloud;
+    }
+    return cyber::fleet::ModelLocality::Unknown;
+}
+
 /* ===================== Hybrid sleep-gated router wiring =====================
  *
  * ModelRouter owns provider-table ranking; HybridModelRouter owns the L2
@@ -1276,11 +1289,20 @@ std::vector<RouteChoice> ModelRouter::rank_impl(const RouteRequest& raw_request,
         }
 
         /* Locality policy. None is the cut-wire: delta 0 and no note, so the
-         * score and reason are exactly the pre-policy ones. */
+         * score and reason are exactly the pre-policy ones. A provider-level
+         * locality declaration still applies before per-model discovery has
+         * populated the capability matrix. */
         std::string locality_note;
-        score += locality_delta(impl_->policy,
-                                impl_->capabilities.find(spec.name, model),
-                                &locality_note);
+        cyber::fleet::ModelCapabilities declared_caps;
+        const cyber::fleet::ModelCapabilities* locality_caps =
+            impl_->capabilities.find(spec.name, model);
+        if (locality_caps == nullptr) {
+            declared_caps.provider = spec.name;
+            declared_caps.model    = model;
+            declared_caps.locality = declared_locality(spec);
+            locality_caps = &declared_caps;
+        }
+        score += locality_delta(impl_->policy, locality_caps, &locality_note);
 
         std::string hyperflare_note;
         if (impl_->hyperflare != nullptr) {
