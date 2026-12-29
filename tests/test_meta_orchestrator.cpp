@@ -779,6 +779,24 @@ bool case_architecture_ledger_bridge() {
     }
     check(durable, "the promoted goal is durable in the GoalStore");
 
+    /* 4b. A nested runtime source below .cyber (the real deployment supplies
+     * .cyber/evolution/prompt_memory) still resolves the repository's .cyber
+     * root, so the architecture ledger bridge is actually reached. */
+    {
+        MetaOrchestrator nested;
+        ContextSourceConfig ncfg;
+        ncfg.project_memory_dir = (root / ".cyber" / "evolution" / "prompt_memory").string();
+        nested.set_context_sources(ncfg);
+        WorldState ns;
+        (void)nested.run_once(
+            ns, [](const WorkItem&) { return MetaCycleOutcome{}; }, {}, &mag, 800);
+        bool bridged = false;
+        for (const std::string& line : nested.ledger()) {
+            if (line.find("architecture_bridge") != std::string::npos) bridged = true;
+        }
+        check(bridged, "nested .cyber context reaches the architecture ledger bridge");
+    }
+
     /* 5. The release planner keeps two unsigned items from two goals distinct. */
     WorldState ws;
     Goal ga = goal("g:a");

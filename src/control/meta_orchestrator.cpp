@@ -7691,6 +7691,19 @@ std::string cyber_dir_from_context(const ContextSourceConfig& cfg, std::string* 
     std::filesystem::path dir =
         std::filesystem::is_directory(p, ec) && !ec ? p : p.parent_path();
     if (dir.filename() == "project_memory") dir = dir.parent_path();
+    /* Runtime sources are commonly supplied below .cyber (e.g.
+     * .cyber/evolution/prompt_memory). The ledger lives at the repository's
+     * .cyber root, so climb to the nearest ancestor named .cyber instead of
+     * looking for architecture_ledger.db inside the corpus subdirectory. */
+    for (std::filesystem::path probe = dir; !probe.empty();) {
+        if (probe.filename() == ".cyber") {
+            dir = probe;
+            break;
+        }
+        const std::filesystem::path parent = probe.parent_path();
+        if (parent == probe) break;
+        probe = parent;
+    }
     if (dir.empty()) return {};
     if (repo_root != nullptr) {
         *repo_root = dir.filename() == ".cyber" ? dir.parent_path().string() : dir.string();
