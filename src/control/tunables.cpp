@@ -630,6 +630,7 @@ void declare_harness_tunables(TunableRegistry& reg) {
         {"env.CYBER_AST_MAX_SOURCE_BYTES", "workspace", "bytes", "default=code-default; accepted=0..18446744073709551615 (consumer clamps: 0 is ignored); test-only=no; AST/onboarding source size cap in bytes, defaults to 8 MiB (env override).", 0, 0, 1.8446744073709552e+19},
         {"env.CYBER_CHAT_SESSIONS_DB", "control", "path", "default=unset; accepted=path; test-only=no; chat sessions db (env override).", 0, 0, 0},
         {"env.CYBER_CLANGD", "workspace", "string", "default=unset; accepted=any string; test-only=no; clangd (env override).", 0, 0, 0},
+        {"env.CYBER_CLOUD_ESCALATION_ONLY", "control", "bool", "default=0; accepted=0|1 (also on/true/yes); test-only=no; campaign local-first guard: when a local model fits a normal dispatch, do not fail over to cloud on local rejection; explicit strict cloud escalation and no-local-fit contexts remain eligible (env override).", 0, 0, 1},
         {"env.CYBER_COMPDB_DIR", "workspace", "path", "default=unset; accepted=path; test-only=no; compdb dir (env override).", 0, 0, 0},
         {"env.CYBER_CONDUCTOR_INTENT_KEY", "control", "path", "default=unset; accepted=path; test-only=no; conductor intent key (env override).", 0, 0, 0},
         {"env.CYBER_CONTEXT_WINDOW_TOKENS", "control", "tokens", "default=code-default; accepted=0..18446744073709551615 (consumer clamps); test-only=no; context window tokens (env override).", 0, 0, 1.8446744073709552e+19},

@@ -807,6 +807,7 @@ const EnvironmentAllowlistEntry kEnvironmentAllowlist[] = {
     {"CXX", "build toolchain selection"},
     {"CMBEI_DECLARED_MODEL_IDS", "external provider model-discovery variable"},
     {"SUBQ_API_KEY", "provider credential; a secret is never a tunable"},
+    {"OPENCODE_GO_API_KEY", "provider credential; a secret is never a tunable"},
     {"CYBER_API", "ELF visibility attribute name, not an environment knob"},
     {"CYBER_EXPORT", "ELF visibility attribute name, not an environment knob"},
     {"CYBER_HIDDEN", "ELF visibility attribute name, not an environment knob"},

@@ -11,7 +11,7 @@ Regenerate with:
 test_tunables --list --md > docs/TUNABLES.md
 ```
 
-**229 knobs** across 27 subsystems: 207 environment knobs (81 `unset`, 69 `code-default`, 57 with an explicit default) and 22 policy tunables.
+**230 knobs** across 27 subsystems: 208 environment knobs (81 `unset`, 69 `code-default`, 58 with an explicit default) and 22 policy tunables.
 
 `unset` means the consumer has no compiled fallback and treats an absent
 variable as "not configured"; `code-default` means the consumer's compiled
@@ -91,6 +91,7 @@ and probes, not production tuning dials.
 | `env.CYBER_ADMISSION_RSS_BYTES` | bytes | code-default | 0..18446744073709551615 (consumer clamps) | no | admission rss bytes (env override). |
 | `env.CYBER_ADMISSION_WORKERS` | u64 | code-default | 0..18446744073709551615 (consumer clamps) | no | admission workers (env override). |
 | `env.CYBER_CHAT_SESSIONS_DB` | path | unset | path | no | chat sessions db (env override). |
+| `env.CYBER_CLOUD_ESCALATION_ONLY` | bool | 0 | 0\|1 (also on/true/yes) | no | campaign local-first guard: when a local model fits a normal dispatch, do not fail over to cloud on local rejection; explicit strict cloud escalation and no-local-fit contexts remain eligible (env override). |
 | `env.CYBER_CONDUCTOR_INTENT_KEY` | path | unset | path | no | conductor intent key (env override). |
 | `env.CYBER_CONTEXT_WINDOW_TOKENS` | tokens | code-default | 0..18446744073709551615 (consumer clamps) | no | context window tokens (env override). |
 | `env.CYBER_CONVERSATION_DAG_WAL` | path | unset | path | no | conversation DAG mirror WAL path; unset leaves the mirror disabled (env override). |
