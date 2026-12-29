@@ -3114,16 +3114,19 @@ void test_scenario5_synthesis_claim_gate_repair(const fs::path& base_dir) {
         check(o.res.sealed, "Repair: repaired candidate sealed through the same gate");
     }
 
-    // 5b. Repair synthesizer returns nothing every round: each empty round is a
-    //     failure, the loop retries to its bound, and T4 still rejects.
+    // 5b. Repair synthesizer returns nothing for three complete strategy
+    //     rounds: the loop stops early with a typed stall reason, and T4
+    //     still rejects.
     {
         auto o = run_repair_case(base_dir, "repair_exhausted", broken_code, "",
                                  "", "");
-        check(o.repair_calls == 4 && !o.res.sealed,
-              "Repair: empty repair retries to the bound and never seals");
+        check(o.repair_calls == 3 && !o.res.sealed,
+              "Repair: repeated empty repair rounds stop at the stall bound");
         check(o.res.error_message.rfind("T4_CLAIM_SYNTH_REJECTED:", 0) == 0 &&
                   o.res.error_message.find("candidates=1") != std::string::npos,
               "Repair: exhausted repair still fires the typed T4 rejection diagnostic");
+        check(o.res.error_message.find("repair-stalled-no-change") != std::string::npos,
+              "Repair: exhausted repair records the typed stall reason");
         bool positive_p4 = false;
         for (const auto& r : o.res.cycle_receipts) {
             if (r.phase == "P4" &&

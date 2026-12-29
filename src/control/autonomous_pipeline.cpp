@@ -9765,6 +9765,8 @@ CycleResult AutonomousPipeline::run_cycle(const CycleRequest& req) {
                    diagnostic.find("no-applicable-repair") == std::string::npos;
         };
         std::string repair_stopped_reason;
+        int consecutive_empty_repair_rounds = 0;
+        constexpr int kMaxConsecutiveEmptyRepairRounds = 3;
         const RepairSynthesizerCallback active_repair =
             req.repair_synthesizer ? req.repair_synthesizer : offline_repair;
         while (!any_candidate_passed && active_repair && repair_round < max_repair) {
@@ -9828,6 +9830,7 @@ CycleResult AutonomousPipeline::run_cycle(const CycleRequest& req) {
                 /* Failed round: retry stricter with a different strategy. The
                  * empty round is still recorded in the attempt table. */
                 ++empty_repair_rounds;
+                ++consecutive_empty_repair_rounds;
                 SynthesisAttemptRecord empty;
                 empty.candidate_id = "repair_round_" + std::to_string(repair_round);
                 empty.provider = "NODATA:provider-not-reported";
@@ -9837,8 +9840,20 @@ CycleResult AutonomousPipeline::run_cycle(const CycleRequest& req) {
                 empty.shape = to_string(rr.strategy);
                 empty.outcome = "NODATA:empty-repair";
                 out.synthesis_attempts.push_back(std::move(empty));
+                /* Three full strategy cycles with no candidate is not progress:
+                 * stop the loop and return the typed reason so the meta layer
+                 * can retry/escalate instead of burning the whole repair budget
+                 * on identical no-change calls. */
+                if (consecutive_empty_repair_rounds >= kMaxConsecutiveEmptyRepairRounds) {
+                    repair_stopped_reason =
+                        "NODATA:repair-stalled-no-change:consecutive_empty=" +
+                        std::to_string(consecutive_empty_repair_rounds);
+                    out.nodata_reasons.push_back(repair_stopped_reason);
+                    break;
+                }
                 continue;
             }
+            consecutive_empty_repair_rounds = 0;
             const std::string repair_prev = last_candidate_source;
             for (const auto& cand : repaired) {
                 if (process_candidate(cand, repair_prev, repair_round)) {

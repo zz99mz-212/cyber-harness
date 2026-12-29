@@ -3651,13 +3651,27 @@ int run_pipeline_cycle_once(const PipelineCycleOptions& opt, const char* argv0,
         req.bench_cmd_template.clear();
     }
 
-    /* Prompt caps are a pure function of the one startup budget: documented
-     * fractions with the old hard caps as minimums. A 4M window therefore
-     * gets proportionally more room than a 32k one. */
+    /* Prompt caps are proportional to the startup budget, but a single local
+     * code call does not need the full provider window: a 50k-token repair
+     * prompt makes a 4B model spend minutes per round and lose the target
+     * body. Keep a focused per-call slice so repair loops stay fast and
+     * readable; smaller provider windows are unaffected. */
+    constexpr uint64_t kSynthesisPromptTokenCeiling = 24'576;
+    constexpr uint64_t kRepairPromptTokenCeiling = 16'384;
+    cyber::meta::ContextBudget synth_budget = opt.context_budget;
+    if (synth_budget.usable_tokens > kSynthesisPromptTokenCeiling) {
+        synth_budget.usable_tokens = kSynthesisPromptTokenCeiling;
+        synth_budget.high_water_tokens = kSynthesisPromptTokenCeiling;
+    }
+    cyber::meta::ContextBudget repair_budget = opt.context_budget;
+    if (repair_budget.usable_tokens > kRepairPromptTokenCeiling) {
+        repair_budget.usable_tokens = kRepairPromptTokenCeiling;
+        repair_budget.high_water_tokens = kRepairPromptTokenCeiling;
+    }
     const cyber::meta::PromptCaps synth_caps =
-        cyber::meta::synthesis_prompt_caps(opt.context_budget);
+        cyber::meta::synthesis_prompt_caps(synth_budget);
     const cyber::meta::PromptCaps repair_caps =
-        cyber::meta::repair_prompt_caps(opt.context_budget);
+        cyber::meta::repair_prompt_caps(repair_budget);
 
     /* The prior attempt's bounded seal evidence, resolved once so both prompt
      * builders can carry it without touching a threshold. */
