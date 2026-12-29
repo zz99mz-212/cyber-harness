@@ -6085,6 +6085,41 @@ int main(int argc, char** argv) {
             }
             check(ledger_has, "the plan decision is recorded in the ledger with its sha");
 
+            /* Deep engineering design: every routed goal receives a long-form,
+             * evidence-bound design plan persisted under .cyber/design_plans
+             * and linked in the Conductor ledger. */
+            check(!steps.empty() && !steps[0].design_plan_sha256.empty(),
+                  "routing synthesizes a deep engineering design plan");
+            check(!steps.empty() && steps[0].design_sections >= 10 &&
+                      steps[0].design_requirements >= 10 &&
+                      steps[0].design_cutwires >= 6 &&
+                      steps[0].design_kill_gates >= 3,
+                  "design plan carries sections, requirements, cut-wires and kill gates");
+            bool design_ledger_has = false;
+            for (const std::string& line : o.ledger()) {
+                if (line.find("\"plan_decision\"") != std::string::npos &&
+                    line.find("\"goal_id\":\"g-macro\"") != std::string::npos &&
+                    line.find("\"design_plan\":{") != std::string::npos &&
+                    line.find("\"sha\":\"") != std::string::npos) {
+                    design_ledger_has = true;
+                }
+            }
+            check(design_ledger_has,
+                  "the design plan path and digest ride the plan_decision ledger entry");
+            if (!steps.empty() && !steps[0].design_plan_path.empty()) {
+                std::ifstream design_in(steps[0].design_plan_path, std::ios::binary);
+                const std::string design_md((std::istreambuf_iterator<char>(design_in)),
+                                            std::istreambuf_iterator<char>());
+                check(fs::exists(steps[0].design_plan_path) &&
+                          design_md.find("DESIGN-ONLY") != std::string::npos &&
+                          design_md.find("## ") != std::string::npos &&
+                          design_md.find("REQ-") != std::string::npos &&
+                          design_md.find("CW_") != std::string::npos &&
+                          design_md.find("KG_") != std::string::npos &&
+                          design_md.find("NODATA:target-file-absent") != std::string::npos,
+                      "the persisted design plan is long-form, grounded and typed on absence");
+            }
+
             std::printf("\nmacro plan tree (level=%s children=%zu):\n",
                         steps[0].level.c_str(), steps[0].children);
             for (const Goal& cg : s.goals) {

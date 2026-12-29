@@ -242,10 +242,21 @@ the built `cyber`/`cyber-mcp` binaries by default.
 ./build/cyber workspace index --root . --db /tmp/opencode/ws.db
 ./build/cyber workspace stats --db /tmp/opencode/ws.db
 ./build/cyber provider stats --json
+./build/cyber design plan --goal-id goal:example --statement "..." --target src/control/example.cpp --repo .
+./build/cyber design plan --goals goals.tsv --repo . --json
 ./build/cyber certify-v1 --json
 ./build/cyber certify-v2 --json
 ./build/cyber lattice repair --repo .
 ```
+
+The Conductor's plan-router path also synthesizes a long-form, evidence-bound
+engineering design plan for every routed goal (Macro through Task): observed
+file/test/plan evidence with SHA-256, typed NODATA register, architecture and
+interface contracts, cut-wires, matched-control R&D protocol with kill gates,
+P0–P6 phases, verification gates and requirement traceability. Plans are
+persisted under `.cyber/design_plans/` and linked by digest in the
+`plan_decision` ledger entry. They are `DRAFT:DESIGN-ONLY` artifacts — a plan,
+never an execution or GREEN claim.
 
 ## Testing
 
@@ -269,7 +280,7 @@ make test-asan
 make test-tsan
 ```
 
-The Makefile registers 412 test binaries in `TEST_BINS` (plus the fuzz and
+The Makefile registers 413 test binaries in `TEST_BINS` (plus the fuzz and
 roofline benchmarks). `make test-all` classifies exit code `3` as typed
 `NODATA` rather than failure, and writes `build/test-status.json`;
 `ctest` maps the same exit code to `SKIP_RETURN_CODE`. The architecture

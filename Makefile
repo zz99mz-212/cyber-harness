@@ -163,6 +163,7 @@ LIB_SRCS := \
 	src/control/tunables.cpp \
 	src/net_search/web_research.cpp \
 	src/control/plan_router.cpp \
+	src/control/engineering_design.cpp \
 	src/control/native_gaps.cpp \
 	src/control/protobuf_lite.cpp \
 	src/control/universal_memory.cpp \
@@ -611,6 +612,7 @@ TEST_BINS := \
 	$(BUILD_DIR)/test_web_research \
 	$(BUILD_DIR)/test_tunables \
 	$(BUILD_DIR)/test_plan_router \
+	$(BUILD_DIR)/test_engineering_design \
 	$(BUILD_DIR)/test_native_gaps \
 	$(BUILD_DIR)/test_protobuf_lite \
 	$(BUILD_DIR)/test_temporal \

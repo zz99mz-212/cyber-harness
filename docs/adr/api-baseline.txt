@@ -8110,6 +8110,57 @@ include/cyber/energy_verifier.hpp	var	cyber::energy::TextVerifierSpec::count_nod
 include/cyber/energy_verifier.hpp	var	cyber::energy::TextVerifierSpec::forbidden_tokens	std::vector<std::string>
 include/cyber/energy_verifier.hpp	var	cyber::energy::TextVerifierSpec::max_bytes	std::size_t
 include/cyber/energy_verifier.hpp	var	cyber::energy::TextVerifierSpec::required_tokens	std::vector<std::string>
+include/cyber/engineering_design.hpp	func	cyber::design::design_plan_filename	std::string (const DesignPlan&)
+include/cyber/engineering_design.hpp	func	cyber::design::gather_evidence	DesignEvidence (const DesignGoal&,const std::string&,const DesignOptions&)
+include/cyber/engineering_design.hpp	func	cyber::design::slugify	std::string (std::string_view,std::size_t)
+include/cyber/engineering_design.hpp	func	cyber::design::synthesize_design_plan	DesignPlan (const DesignGoal&,const DesignEvidence&)
+include/cyber/engineering_design.hpp	func	cyber::design::write_design_plan	bool (const std::string&,const DesignPlan&,std::string*,std::string*)
+include/cyber/engineering_design.hpp	type	cyber::design::DesignEvidence	struct DesignEvidence
+include/cyber/engineering_design.hpp	type	cyber::design::DesignGoal	struct DesignGoal
+include/cyber/engineering_design.hpp	type	cyber::design::DesignOptions	struct DesignOptions
+include/cyber/engineering_design.hpp	type	cyber::design::DesignPlan	struct DesignPlan
+include/cyber/engineering_design.hpp	type	cyber::design::EvidenceFact	struct EvidenceFact
+include/cyber/engineering_design.hpp	var	cyber::design::DesignEvidence::evidence_sha256	std::string
+include/cyber/engineering_design.hpp	var	cyber::design::DesignEvidence::facts	std::vector<EvidenceFact>
+include/cyber/engineering_design.hpp	var	cyber::design::DesignEvidence::git_head	std::string
+include/cyber/engineering_design.hpp	var	cyber::design::DesignEvidence::nodata	std::vector<std::string>
+include/cyber/engineering_design.hpp	var	cyber::design::DesignEvidence::plan_refs	std::vector<std::string>
+include/cyber/engineering_design.hpp	var	cyber::design::DesignEvidence::repo_root	std::string
+include/cyber/engineering_design.hpp	var	cyber::design::DesignEvidence::symbols	std::vector<std::string>
+include/cyber/engineering_design.hpp	var	cyber::design::DesignGoal::bench_cmd	std::string
+include/cyber/engineering_design.hpp	var	cyber::design::DesignGoal::compile_cmd	std::string
+include/cyber/engineering_design.hpp	var	cyber::design::DesignGoal::id	std::string
+include/cyber/engineering_design.hpp	var	cyber::design::DesignGoal::master_plane	std::string
+include/cyber/engineering_design.hpp	var	cyber::design::DesignGoal::owning_plan	std::string
+include/cyber/engineering_design.hpp	var	cyber::design::DesignGoal::statement	std::string
+include/cyber/engineering_design.hpp	var	cyber::design::DesignGoal::success_criteria	std::vector<std::string>
+include/cyber/engineering_design.hpp	var	cyber::design::DesignGoal::target_file	std::string
+include/cyber/engineering_design.hpp	var	cyber::design::DesignGoal::target_symbol	std::string
+include/cyber/engineering_design.hpp	var	cyber::design::DesignGoal::test_cmd	std::string
+include/cyber/engineering_design.hpp	var	cyber::design::DesignGoal::title	std::string
+include/cyber/engineering_design.hpp	var	cyber::design::DesignOptions::max_file_bytes	std::size_t
+include/cyber/engineering_design.hpp	var	cyber::design::DesignOptions::max_header_files	std::size_t
+include/cyber/engineering_design.hpp	var	cyber::design::DesignOptions::max_plan_refs	std::size_t
+include/cyber/engineering_design.hpp	var	cyber::design::DesignOptions::max_source_files	std::size_t
+include/cyber/engineering_design.hpp	var	cyber::design::DesignOptions::max_symbols	std::size_t
+include/cyber/engineering_design.hpp	var	cyber::design::DesignOptions::max_test_files	std::size_t
+include/cyber/engineering_design.hpp	var	cyber::design::DesignOptions::max_total_bytes	std::size_t
+include/cyber/engineering_design.hpp	var	cyber::design::DesignOptions::source_roots	std::vector<std::string>
+include/cyber/engineering_design.hpp	var	cyber::design::DesignPlan::cutwires	std::size_t
+include/cyber/engineering_design.hpp	var	cyber::design::DesignPlan::evidence	DesignEvidence
+include/cyber/engineering_design.hpp	var	cyber::design::DesignPlan::kill_gates	std::size_t
+include/cyber/engineering_design.hpp	var	cyber::design::DesignPlan::lines	std::size_t
+include/cyber/engineering_design.hpp	var	cyber::design::DesignPlan::markdown	std::string
+include/cyber/engineering_design.hpp	var	cyber::design::DesignPlan::plan_id	std::string
+include/cyber/engineering_design.hpp	var	cyber::design::DesignPlan::requirements	std::size_t
+include/cyber/engineering_design.hpp	var	cyber::design::DesignPlan::sections	std::size_t
+include/cyber/engineering_design.hpp	var	cyber::design::DesignPlan::sha256	std::string
+include/cyber/engineering_design.hpp	var	cyber::design::DesignPlan::status	std::string
+include/cyber/engineering_design.hpp	var	cyber::design::DesignPlan::title	std::string
+include/cyber/engineering_design.hpp	var	cyber::design::EvidenceFact::bytes	std::uint64_t
+include/cyber/engineering_design.hpp	var	cyber::design::EvidenceFact::kind	std::string
+include/cyber/engineering_design.hpp	var	cyber::design::EvidenceFact::path	std::string
+include/cyber/engineering_design.hpp	var	cyber::design::EvidenceFact::sha256	std::string
 include/cyber/engineering_pool.hpp	func	cyber::control::EngineeringPool::EngineeringPool	(const EngineeringPool&) = delete
 include/cyber/engineering_pool.hpp	func	cyber::control::EngineeringPool::EngineeringPool	(std::size_t)
 include/cyber/engineering_pool.hpp	func	cyber::control::EngineeringPool::active	std::size_t () const noexcept
@@ -20217,6 +20268,14 @@ include/cyber/meta_orchestrator.hpp	var	cyber::meta::GoalPlanStep::child_goals_c
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::GoalPlanStep::children	std::size_t
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::GoalPlanStep::decomposed	bool
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::GoalPlanStep::decomposition_sha	std::string
+include/cyber/meta_orchestrator.hpp	var	cyber::meta::GoalPlanStep::design_cutwires	std::size_t
+include/cyber/meta_orchestrator.hpp	var	cyber::meta::GoalPlanStep::design_kill_gates	std::size_t
+include/cyber/meta_orchestrator.hpp	var	cyber::meta::GoalPlanStep::design_lines	std::size_t
+include/cyber/meta_orchestrator.hpp	var	cyber::meta::GoalPlanStep::design_plan_id	std::string
+include/cyber/meta_orchestrator.hpp	var	cyber::meta::GoalPlanStep::design_plan_path	std::string
+include/cyber/meta_orchestrator.hpp	var	cyber::meta::GoalPlanStep::design_plan_sha256	std::string
+include/cyber/meta_orchestrator.hpp	var	cyber::meta::GoalPlanStep::design_requirements	std::size_t
+include/cyber/meta_orchestrator.hpp	var	cyber::meta::GoalPlanStep::design_sections	std::size_t
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::GoalPlanStep::goal_id	std::string
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::GoalPlanStep::leaves	std::size_t
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::GoalPlanStep::level	std::string
@@ -26892,6 +26951,7 @@ include/cyber/provider_registry.hpp	var	cyber::fleet::ProbeRequest::method	std::
 include/cyber/provider_registry.hpp	var	cyber::fleet::ProbeRequest::url	std::string
 include/cyber/provider_registry.hpp	var	cyber::fleet::ProviderMessage::content	std::string
 include/cyber/provider_registry.hpp	var	cyber::fleet::ProviderMessage::role	std::string
+include/cyber/provider_registry.hpp	var	cyber::fleet::ProviderRegistry::default_provider_	std::string
 include/cyber/provider_registry.hpp	var	cyber::fleet::ProviderRegistry::last_reason_	mutable std::string
 include/cyber/provider_registry.hpp	var	cyber::fleet::ProviderRegistry::last_requested_	mutable std::string
 include/cyber/provider_registry.hpp	var	cyber::fleet::ProviderRegistry::last_selected_	mutable std::string

@@ -1236,6 +1236,18 @@ struct GoalPlanStep {
     bool                     decomposed = false;
     std::size_t              leaves = 0;
     std::string              decomposition_sha;
+    /* Deep engineering-design plan synthesized for this goal (design-only,
+     * evidence-bound, persisted under <repo>/.cyber/design_plans/). The path
+     * and digest ride the plan_decision ledger entry so the design artifact is
+     * traceable to the goal and evidence it came from. */
+    std::string              design_plan_id;
+    std::string              design_plan_path;
+    std::string              design_plan_sha256;
+    std::size_t              design_sections = 0;
+    std::size_t              design_requirements = 0;
+    std::size_t              design_cutwires = 0;
+    std::size_t              design_kill_gates = 0;
+    std::size_t              design_lines = 0;
 };
 
 /* Bounds for the plan-router/decomposer integration. The defaults are the

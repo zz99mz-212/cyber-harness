@@ -23,6 +23,7 @@
 #include "cyber/code_reply_verifier.hpp"
 #include "cyber/core.hpp"
 #include "cyber/discovery.hpp"
+#include "cyber/engineering_design.hpp"
 #include "cyber/hardware.hpp"
 #include "cyber/resources.hpp"
 #include "cyber/doc_synthesis.hpp"
@@ -241,6 +242,11 @@ void print_usage() {
               << "  cyber provider stats [--json] [--config <providers.toml>]\n"
               << "  cyber provider capabilities [--provider <name>] [--model <id>] [--probe]\n"
               << "                              [--force] [--json] [--db <path>]\n"
+              << "  cyber design plan [--goal-id <id>] [--title <text>] [--statement <text>]\n"
+              << "                    [--target <file-or-dir>] [--symbol <sym>] [--plane <L0..L10>]\n"
+              << "                    [--owning-plan <ref>] [--compile-cmd <cmd>] [--test-cmd <cmd>]\n"
+              << "                    [--bench-cmd <cmd>] [--repo <dir>] [--json]\n"
+              << "  cyber design plan --goals <tsv> [--repo <dir>] [--json]\n"
               << "  cyber setup lmstudio ... (retired: NODATA:lmstudio-archived)\n"
               << "  cyber transfer-check --reference <dir> --target <dir> --ledger <db> [--authorize <transfer_id>]\n"
               << "  cyber upgrade status|replay|stage|commit|rollback [--dir <dir>] ...\n"
@@ -4641,6 +4647,16 @@ int run_guard_probe(const GuardProbeOptions& opt) {
     return 0;
 }
 
+void print_design_usage() {
+    std::cerr << "Usage: cyber design plan [--goal-id <id>] [--title <text>] [--statement <text>]\n"
+                 "                          [--target <file-or-dir>] [--symbol <sym>] "
+                 "[--plane <L0..L10>]\n"
+                 "                          [--owning-plan <ref>] [--compile-cmd <cmd>] "
+                 "[--test-cmd <cmd>]\n"
+                 "                          [--bench-cmd <cmd>] [--repo <dir>] [--json]\n"
+                 "       cyber design plan --goals <tsv> [--repo <dir>] [--json]\n";
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -6948,6 +6964,220 @@ int main(int argc, char** argv) {
             }
         }
         return pool_ready ? 0 : 3;
+    }
+
+    if (cmd == "design") {
+        const std::string sub = (argc >= 3) ? argv[2] : std::string();
+        if (sub != "plan") {
+            print_design_usage();
+            return 1;
+        }
+        std::string goal_id, title, statement, target, symbol, plane, owning_plan;
+        std::string compile_cmd, test_cmd, bench_cmd, repo = ".", goals_tsv;
+        bool        json      = false;
+        bool        title_set = false;
+        auto        take_value = [&](int& i, const std::string& flag, std::string& dst) -> bool {
+            if (i + 1 >= argc) {
+                std::cerr << "ERROR [E_DESIGN_ARG]: missing value for " << flag << "\n";
+                return false;
+            }
+            dst = argv[++i];
+            return true;
+        };
+        for (int i = 3; i < argc; ++i) {
+            const std::string a = argv[i];
+            if (a == "--json") {
+                json = true;
+            } else if (a == "--goal-id") {
+                if (!take_value(i, a, goal_id)) return 2;
+            } else if (a == "--title") {
+                if (!take_value(i, a, title)) return 2;
+                title_set = true;
+            } else if (a == "--statement") {
+                if (!take_value(i, a, statement)) return 2;
+            } else if (a == "--target") {
+                if (!take_value(i, a, target)) return 2;
+            } else if (a == "--symbol") {
+                if (!take_value(i, a, symbol)) return 2;
+            } else if (a == "--plane") {
+                if (!take_value(i, a, plane)) return 2;
+            } else if (a == "--owning-plan") {
+                if (!take_value(i, a, owning_plan)) return 2;
+            } else if (a == "--compile-cmd") {
+                if (!take_value(i, a, compile_cmd)) return 2;
+            } else if (a == "--test-cmd") {
+                if (!take_value(i, a, test_cmd)) return 2;
+            } else if (a == "--bench-cmd") {
+                if (!take_value(i, a, bench_cmd)) return 2;
+            } else if (a == "--repo") {
+                if (!take_value(i, a, repo)) return 2;
+            } else if (a == "--goals") {
+                if (!take_value(i, a, goals_tsv)) return 2;
+            } else {
+                std::cerr << "ERROR [E_DESIGN_ARG]: unknown argument " << a << "\n";
+                return 2;
+            }
+        }
+        if (!fs::is_directory(repo)) {
+            std::cerr << "ERROR [NODATA:design-repo-missing]: " << repo << "\n";
+            return 3;
+        }
+
+        auto emit_plan_json = [](const std::string& id,
+                                 const cyber::design::DesignPlan& plan,
+                                 const std::string& path) {
+            std::cout << "{\"id\":" << json_quote(id)
+                      << ",\"sha\":" << json_quote(plan.sha256)
+                      << ",\"status\":" << json_quote(plan.status)
+                      << ",\"sections\":" << plan.sections
+                      << ",\"requirements\":" << plan.requirements
+                      << ",\"cutwires\":" << plan.cutwires
+                      << ",\"kill_gates\":" << plan.kill_gates
+                      << ",\"lines\":" << plan.lines
+                      << ",\"path\":" << json_quote(path)
+                      << ",\"nodata\":[";
+            for (std::size_t k = 0; k < plan.evidence.nodata.size(); ++k) {
+                if (k != 0) std::cout << ',';
+                std::cout << json_quote(plan.evidence.nodata[k]);
+            }
+            std::cout << "]}";
+        };
+        auto print_plan_summary = [](const std::string& id,
+                                     const cyber::design::DesignPlan& plan,
+                                     const std::string& path) {
+            std::cout << "DESIGN_PLAN id=" << id << " sha=" << plan.sha256
+                      << " sections=" << plan.sections
+                      << " requirements=" << plan.requirements
+                      << " cutwires=" << plan.cutwires
+                      << " kill_gates=" << plan.kill_gates
+                      << " lines=" << plan.lines
+                      << " path=" << path << "\n";
+        };
+
+        if (!goals_tsv.empty()) {
+            std::string tsv;
+            if (!read_file_text(goals_tsv, tsv)) {
+                std::cerr << "ERROR [E_DESIGN_GOALS_READ]: cannot read " << goals_tsv << "\n";
+                return 2;
+            }
+            struct PlanRecord {
+                std::string                 id;
+                cyber::design::DesignPlan   plan;
+                std::string                 path;
+            };
+            std::vector<PlanRecord> records;
+            std::size_t             written = 0;
+            std::size_t             failed  = 0;
+            std::istringstream      iss(tsv);
+            std::string             line;
+            while (std::getline(iss, line)) {
+                if (!line.empty() && line.back() == '\r') line.pop_back();
+                if (line.empty()) continue;
+                std::vector<std::string> cols;
+                std::size_t              start = 0;
+                for (;;) {
+                    const std::size_t pos = line.find('\t', start);
+                    if (pos == std::string::npos) {
+                        cols.push_back(line.substr(start));
+                        break;
+                    }
+                    cols.push_back(line.substr(start, pos - start));
+                    start = pos + 1;
+                }
+                if (cols.size() < 6 || cols.size() > 8) {
+                    ++failed;
+                    std::cerr << "ERROR [E_DESIGN_TSV_ROW]: expected 6 or 8 tab-separated "
+                                 "columns, got "
+                              << cols.size() << "\n";
+                    continue;
+                }
+                cyber::design::DesignGoal goal;
+                goal.id            = cols[0];
+                goal.title         = cols[0];
+                goal.owning_plan   = cols[2];
+                goal.target_file   = cols[3];
+                goal.target_symbol = cols[4];
+                goal.statement     = cols[5];
+                if (cols.size() >= 7) goal.compile_cmd = cols[6];
+                if (cols.size() >= 8) goal.test_cmd    = cols[7];
+                const cyber::design::DesignEvidence evidence =
+                    cyber::design::gather_evidence(goal, repo);
+                cyber::design::DesignPlan plan =
+                    cyber::design::synthesize_design_plan(goal, evidence);
+                std::string path;
+                std::string err;
+                if (!cyber::design::write_design_plan(repo, plan, &path, &err)) {
+                    ++failed;
+                    std::cerr << "ERROR [E_DESIGN_WRITE]: id=" << goal.id << " "
+                              << (err.empty() ? std::string("write failed") : err) << "\n";
+                    continue;
+                }
+                ++written;
+                records.push_back(PlanRecord{goal.id, std::move(plan), std::move(path)});
+            }
+            std::sort(records.begin(), records.end(),
+                      [](const PlanRecord& a, const PlanRecord& b) { return a.id < b.id; });
+            if (json) {
+                std::cout << "{\"written\":" << written << ",\"failed\":" << failed
+                          << ",\"plans\":[";
+                for (std::size_t i = 0; i < records.size(); ++i) {
+                    if (i != 0) std::cout << ',';
+                    emit_plan_json(records[i].id, records[i].plan, records[i].path);
+                }
+                std::cout << "]}\n";
+            } else {
+                for (const PlanRecord& rec : records) {
+                    print_plan_summary(rec.id, rec.plan, rec.path);
+                }
+                std::cout << "design_plans written=" << written << " failed=" << failed
+                          << "\n";
+            }
+            return failed == 0 ? 0 : 3;
+        }
+
+        if (goal_id.empty() && statement.empty()) {
+            std::cerr << "ERROR [E_DESIGN_INPUT]: --goal-id or --statement is required "
+                         "(or use --goals <tsv>)\n";
+            return 2;
+        }
+        cyber::design::DesignGoal goal;
+        goal.id            = goal_id;
+        goal.statement     = statement;
+        goal.target_file   = target;
+        goal.target_symbol = symbol;
+        goal.master_plane  = plane;
+        goal.owning_plan   = owning_plan;
+        goal.compile_cmd   = compile_cmd;
+        goal.test_cmd      = test_cmd;
+        goal.bench_cmd     = bench_cmd;
+        if (!title_set || title.empty()) {
+            if (!statement.empty()) {
+                title = statement.substr(0, statement.find('\n'));
+                if (!title.empty() && title.back() == '\r') title.pop_back();
+            } else {
+                title = goal_id;
+            }
+        }
+        goal.title = title;
+
+        const cyber::design::DesignEvidence evidence =
+            cyber::design::gather_evidence(goal, repo);
+        const cyber::design::DesignPlan plan =
+            cyber::design::synthesize_design_plan(goal, evidence);
+        std::string path;
+        std::string err;
+        if (!cyber::design::write_design_plan(repo, plan, &path, &err)) {
+            std::cerr << "ERROR [E_DESIGN_WRITE]: "
+                      << (err.empty() ? std::string("write failed") : err) << "\n";
+            return 3;
+        }
+        if (json) {
+            emit_plan_json(goal_id, plan, path);
+            std::cout << '\n';
+        } else {
+            print_plan_summary(goal_id, plan, path);
+        }
+        return 0;
     }
 
     if (cmd == "export-product") {

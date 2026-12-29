@@ -8,9 +8,9 @@ allowlist_growth_threshold 2
 adr_minimum 8
 # Legacy absolute baseline (kept for the schema-2 trend history and
 # non-git roots; the live ratchet is nodata_head).
-nodata_baseline 3840 8047
+nodata_baseline 3852 8128
 # HEAD-relative NODATA baseline; re-record with --update-head-baseline.
-nodata_head ea052222cda6b16891b6a1c43e816cda2fa99286 3840 8047
+nodata_head 6107706a36ee33e3c239d4fb7bdc99f072ae0d95 3840 8047
 # Headers with no src/<name>.cpp: header-only or implemented elsewhere.
 header_only agent_db_adapter
 header_only alloc_guard
@@ -153,6 +153,7 @@ symbol include/cyber/embedding_bridge.hpp 36
 symbol include/cyber/embedding_late_interaction_gate.hpp 21
 symbol include/cyber/embedding_retrieval_gate.hpp 35
 symbol include/cyber/energy_verifier.hpp 31
+symbol include/cyber/engineering_design.hpp 10
 symbol include/cyber/engineering_pool.hpp 18
 symbol include/cyber/entropy_ratchet.hpp 22
 symbol include/cyber/env_healer.hpp 6

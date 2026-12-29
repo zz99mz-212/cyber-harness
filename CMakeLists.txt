@@ -110,6 +110,7 @@ set(CYBER_LIB_SOURCES
     src/control/tunables.cpp
     src/net_search/web_research.cpp
     src/control/plan_router.cpp
+    src/control/engineering_design.cpp
     src/control/native_gaps.cpp
     src/control/protobuf_lite.cpp
     src/control/universal_memory.cpp
@@ -642,6 +643,7 @@ foreach(t
     test_web_research
     test_tunables
     test_plan_router
+    test_engineering_design
     test_native_gaps
     test_protobuf_lite
     test_temporal

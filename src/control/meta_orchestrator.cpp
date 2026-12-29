@@ -6,6 +6,7 @@
 #include "cyber/architecture_plan.hpp"
 #include "cyber/core.hpp"
 #include "cyber/decompose.hpp"
+#include "cyber/engineering_design.hpp"
 #include "cyber/flow_graph.hpp"
 #include "cyber/frontier_wal.hpp"
 #include "cyber/json_lite.hpp"
@@ -3061,6 +3062,8 @@ std::vector<GoalPlanStep> MetaOrchestrator::expand_goal_plans(WorldState& state)
 
         const std::string parent_id = goal->id;
         const std::string parent_statement = goal->statement;
+        const std::string parent_target_file = goal->target_file;
+        const std::string parent_target_symbol = goal->target_symbol;
         const std::string parent_owning_plan = goal->owning_plan;
         const std::string parent_master_plane = goal->master_plane;
         const std::string parent_compile = goal->compile_cmd;
@@ -3090,6 +3093,52 @@ std::vector<GoalPlanStep> MetaOrchestrator::expand_goal_plans(WorldState& state)
         step.sha256 = decision.sha256;
 
         for (const std::string& entry : decision.nodata) step.nodata.push_back(entry);
+
+        /* Deep engineering design: synthesize and persist a long-form,
+         * evidence-bound systems/R&D plan for every routed goal (Macro through
+         * Task). The document is DESIGN-ONLY and grounded in observed files;
+         * missing evidence stays typed NODATA. It rides the same ledger entry
+         * as the plan decision so planning and design stay traceable. */
+        {
+            design::DesignGoal dg;
+            dg.id = parent_id;
+            dg.title = parent_statement.empty() ? parent_id : unit_title(parent_statement);
+            const std::size_t nl = dg.title.find('\n');
+            if (nl != std::string::npos) dg.title.resize(nl);
+            if (dg.title.size() > 120) dg.title.resize(120);
+            if (dg.title.empty()) dg.title = parent_id;
+            dg.statement = parent_statement;
+            dg.target_file = parent_target_file;
+            dg.target_symbol = parent_target_symbol;
+            dg.master_plane = parent_master_plane;
+            dg.owning_plan = parent_owning_plan;
+            dg.compile_cmd = parent_compile;
+            dg.test_cmd = parent_test;
+            dg.bench_cmd = parent_bench;
+            dg.success_criteria = parent_criteria;
+            design::DesignOptions dopts;
+            dopts.source_roots = cfg.source_roots;
+            const design::DesignEvidence dev =
+                design::gather_evidence(dg, cfg.repo_root, dopts);
+            const design::DesignPlan dp = design::synthesize_design_plan(dg, dev);
+            std::string design_path;
+            std::string design_err;
+            if (design::write_design_plan(cfg.repo_root, dp, &design_path,
+                                          &design_err)) {
+                step.design_plan_id = dp.plan_id;
+                step.design_plan_path = design_path;
+                step.design_plan_sha256 = dp.sha256;
+                step.design_sections = dp.sections;
+                step.design_requirements = dp.requirements;
+                step.design_cutwires = dp.cutwires;
+                step.design_kill_gates = dp.kill_gates;
+                step.design_lines = dp.lines;
+            } else {
+                step.nodata.push_back(
+                    "NODATA:design-plan:" +
+                    (design_err.empty() ? std::string("write-failed") : design_err));
+            }
+        }
 
         std::size_t child_goals = 0;
         std::size_t work_items = 0;
@@ -3293,6 +3342,18 @@ std::vector<GoalPlanStep> MetaOrchestrator::expand_goal_plans(WorldState& state)
             payload += ",\"decomposition_sha\":\"" +
                        json_escape(recorded.decomposition_sha) +
                        "\",\"leaves\":" + std::to_string(recorded.leaves);
+        }
+        if (!recorded.design_plan_id.empty()) {
+            payload += ",\"design_plan\":{\"id\":\"" +
+                       json_escape(recorded.design_plan_id) +
+                       "\",\"path\":\"" + json_escape(recorded.design_plan_path) +
+                       "\",\"sha\":\"" + json_escape(recorded.design_plan_sha256) +
+                       "\",\"sections\":" + std::to_string(recorded.design_sections) +
+                       ",\"requirements\":" +
+                       std::to_string(recorded.design_requirements) +
+                       ",\"cutwires\":" + std::to_string(recorded.design_cutwires) +
+                       ",\"kill_gates\":" + std::to_string(recorded.design_kill_gates) +
+                       ",\"lines\":" + std::to_string(recorded.design_lines) + "}";
         }
         if (!recorded.nodata.empty()) {
             payload += ",\"nodata\":" + json_string_array(recorded.nodata);
