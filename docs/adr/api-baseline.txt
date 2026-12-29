@@ -19991,6 +19991,7 @@ include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::set_orac
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::set_upgrade_handoff	void (UpgradeHandoff)
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::step	MetaDecision (const WorldState&,const cyber::arch::MacroArchGraph*,uint64_t) const
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::step_impl	MetaDecision (const WorldState&,const cyber::arch::MacroArchGraph*,uint64_t,const std::string&) const
+include/cyber/meta_orchestrator.hpp	func	cyber::meta::MetaOrchestrator::synthesize_goal_design_plans	std::size_t (WorldState&)
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::OracleResolutionCache::OracleResolutionCache	(std::size_t)
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::OracleResolutionCache::clear	void ()
 include/cyber/meta_orchestrator.hpp	func	cyber::meta::OracleResolutionCache::key	std::string (const std::string&,const std::string&)
@@ -20372,6 +20373,7 @@ include/cyber/meta_orchestrator.hpp	var	cyber::meta::MetaOrchestrator::context_m
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::MetaOrchestrator::context_sources_	ContextSourceConfig
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::MetaOrchestrator::context_sources_set_	bool
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::MetaOrchestrator::deliberator_	Deliberator
+include/cyber/meta_orchestrator.hpp	var	cyber::meta::MetaOrchestrator::design_plan_signatures_	std::map<std::string, std::string>
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::MetaOrchestrator::engineering_pool_	cyber::control::EngineeringPool*
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::MetaOrchestrator::frontier_wal_	cyber::storage::FrontierWalStore*
 include/cyber/meta_orchestrator.hpp	var	cyber::meta::MetaOrchestrator::goal_planning_limits_	GoalPlanningLimits

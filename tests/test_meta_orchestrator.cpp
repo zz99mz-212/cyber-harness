@@ -6151,6 +6151,37 @@ int main(int argc, char** argv) {
                   "each routing consumes the bounded expansion budget");
         }
 
+        /* Per-cycle deep design synthesis is independent of Replan: every
+         * active goal gets a cached, evidence-bound design plan and ledger
+         * entry; changing the goal invalidates the cache. */
+        {
+            WorldState ds;
+            Goal dg = goal("g-design-direct");
+            dg.statement = "upgrade the design planning path";
+            dg.target_file = "src/control/meta_orchestrator.cpp";
+            ds.goals = {dg};
+            MetaOrchestrator do_;
+            do_.set_context_sources(sources());
+            do_.set_goal_planning_limits(planning_limits());
+            const std::size_t w1 = do_.synthesize_goal_design_plans(ds);
+            check(w1 == 1, "per-cycle design synthesis writes one plan for an active goal");
+            const std::size_t w2 = do_.synthesize_goal_design_plans(ds);
+            check(w2 == 0, "unchanged goal design synthesis is cached across cycles");
+            bool design_entry = false;
+            for (const std::string& line : do_.ledger()) {
+                if (line.find("\"design_plan\"") != std::string::npos &&
+                    line.find("\"goal_id\":\"g-design-direct\"") != std::string::npos &&
+                    line.find("\"sha\":\"") != std::string::npos) {
+                    design_entry = true;
+                }
+            }
+            check(design_entry,
+                  "per-cycle design synthesis records a standalone design_plan ledger entry");
+            ds.goals[0].statement += " with changed scope";
+            const std::size_t w3 = do_.synthesize_goal_design_plans(ds);
+            check(w3 == 1, "a changed goal re-synthesizes its design plan");
+        }
+
         /* Task: a single existing file stays a Task with no children. */
         {
             WorldState s;

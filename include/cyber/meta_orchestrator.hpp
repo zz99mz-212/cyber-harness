@@ -1498,6 +1498,14 @@ public:
      * durable planning sources, so the evidence is real, not fabricated. */
     std::vector<GoalPlanStep> expand_goal_plans(WorldState& state);
 
+    /* Synthesizes and persists a deep, evidence-bound engineering design plan
+     * for every active, unparked goal in `state`, independent of whether this
+     * cycle routes a Replan. Each newly written or changed plan is recorded as
+     * a top-level "design_plan" ledger entry carrying goal_id, path and SHA.
+     * Cached by goal fields plus target-file size/mtime so repeated cycles do
+     * not redo unchanged work. Returns the number of plans written this call. */
+    std::size_t synthesize_goal_design_plans(WorldState& state);
+
     /* Tightens or widens the bounds used by expand_goal_plans(). */
     void set_goal_planning_limits(GoalPlanningLimits limits);
 
@@ -1630,6 +1638,8 @@ private:
     BanditConfig             bandit_config_;
     OracleResolutionCache    oracle_cache_;
     GoalPlanningLimits       goal_planning_limits_;
+    /* goal id -> signature of the last synthesized deep design plan. */
+    std::map<std::string, std::string> design_plan_signatures_;
     cyber::control::HomeostasisConfig     homeostasis_config_;
     cyber::control::HomeostasisController homeostasis_;
     HomeostasisKnobs                      homeostasis_knobs_;

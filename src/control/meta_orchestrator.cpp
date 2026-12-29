@@ -3022,6 +3022,92 @@ bool queue_has_id(const std::vector<WorkItem>& queue, const std::string& id) {
 
 } // namespace
 
+std::size_t MetaOrchestrator::synthesize_goal_design_plans(WorldState& state) {
+    if (!context_sources_set_) return 0;
+    const GoalPlanningLimits limits = goal_planning_limits_;
+    std::string repo_root;
+    if (!limits.repo_root.empty()) {
+        repo_root = limits.repo_root;
+    } else if (!oracle_options_.repo_root.empty()) {
+        repo_root = oracle_options_.repo_root;
+    }
+    if (repo_root.empty() || repo_root == ".") return 0;
+    const std::vector<std::string> source_roots =
+        limits.source_roots.empty() ? std::vector<std::string>{"include/cyber", "src"}
+                                    : limits.source_roots;
+    std::size_t wrote = 0;
+    for (const Goal& g : state.goals) {
+        if (g.state == GoalState::Retired || g.parked) continue;
+        /* Signature: identity + contract + target-file metadata. Unchanged
+         * goals keep their existing design plan; changed/new goals re-synthesize. */
+        std::string sig_material = g.id + "\x1f" + g.statement + "\x1f" + g.target_file +
+                                   "\x1f" + g.target_symbol + "\x1f" + g.master_plane +
+                                   "\x1f" + g.owning_plan + "\x1f" + g.compile_cmd +
+                                   "\x1f" + g.test_cmd + "\x1f" + g.bench_cmd;
+        for (const std::string& c : g.success_criteria) {
+            sig_material += "\x1f" + c;
+        }
+        if (!g.target_file.empty()) {
+            std::filesystem::path tp(g.target_file);
+            if (tp.is_relative()) tp = std::filesystem::path(repo_root) / tp;
+            std::error_code fec;
+            const auto sz = std::filesystem::file_size(tp, fec);
+            if (!fec) sig_material += "\x1f" + std::to_string(sz);
+            fec.clear();
+            const auto mt = std::filesystem::last_write_time(tp, fec);
+            if (!fec) {
+                sig_material += "\x1f" + std::to_string(mt.time_since_epoch().count());
+            }
+        }
+        const std::string sig = cyber::core::sha256_hex(sig_material);
+        const auto cached = design_plan_signatures_.find(g.id);
+        if (cached != design_plan_signatures_.end() && cached->second == sig) continue;
+
+        design::DesignGoal dg;
+        dg.id = g.id;
+        dg.title = g.statement.empty() ? g.id : g.statement;
+        const std::size_t nl = dg.title.find('\n');
+        if (nl != std::string::npos) dg.title.resize(nl);
+        if (dg.title.size() > 120) dg.title.resize(120);
+        if (dg.title.empty()) dg.title = g.id;
+        dg.statement = g.statement;
+        dg.target_file = g.target_file;
+        dg.target_symbol = g.target_symbol;
+        dg.master_plane = g.master_plane;
+        dg.owning_plan = g.owning_plan;
+        dg.compile_cmd = g.compile_cmd;
+        dg.test_cmd = g.test_cmd;
+        dg.bench_cmd = g.bench_cmd;
+        dg.success_criteria = g.success_criteria;
+        design::DesignOptions dopts;
+        dopts.source_roots = source_roots;
+        const design::DesignEvidence dev = design::gather_evidence(dg, repo_root, dopts);
+        const design::DesignPlan dp = design::synthesize_design_plan(dg, dev);
+        std::string path;
+        std::string err;
+        design_plan_signatures_[g.id] = sig;
+        if (!design::write_design_plan(repo_root, dp, &path, &err)) {
+            append_ledger_line(
+                "\"design_plan\":{\"goal_id\":\"" + json_escape(g.id) +
+                "\",\"status\":\"NODATA:design-plan-write-failed\",\"error\":\"" +
+                json_escape(err.empty() ? std::string("write-failed") : err) + "\"}");
+            continue;
+        }
+        ++wrote;
+        append_ledger_line(
+            "\"design_plan\":{\"goal_id\":\"" + json_escape(g.id) +
+            "\",\"id\":\"" + json_escape(dp.plan_id) +
+            "\",\"path\":\"" + json_escape(path) +
+            "\",\"sha\":\"" + json_escape(dp.sha256) +
+            "\",\"sections\":" + std::to_string(dp.sections) +
+            ",\"requirements\":" + std::to_string(dp.requirements) +
+            ",\"cutwires\":" + std::to_string(dp.cutwires) +
+            ",\"kill_gates\":" + std::to_string(dp.kill_gates) +
+            ",\"lines\":" + std::to_string(dp.lines) + "}");
+    }
+    return wrote;
+}
+
 std::vector<GoalPlanStep> MetaOrchestrator::expand_goal_plans(WorldState& state) {
     std::vector<GoalPlanStep> steps;
     /* The evidence sources are the Conductor's durable planning inputs. Without
@@ -4481,6 +4567,11 @@ MetaDecision MetaOrchestrator::run_once(WorldState& state, const CycleRunner& ru
             }
         }
     }
+
+    /* Deep engineering design for every active goal, independent of the
+     * action this cycle takes (Dispatch/Amendment/Dispatch etc., not only
+     * Replan). Cached per goal signature; records a design_plan ledger entry. */
+    (void)synthesize_goal_design_plans(state);
 
     /* Oracle-ranked target selection. Only goals that declare candidate
      * symbols pay for a resolution; the ranking is recorded in the ledger and
