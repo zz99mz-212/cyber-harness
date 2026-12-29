@@ -107,6 +107,21 @@ void test_catalog_and_selection() {
     CHECK(cyber::meta::select_next_catalog_model(catalog, "", 1000, &nodata).empty());
     CHECK(nodata == "NODATA:current-model-unset");
 
+    /* Long-context escalation never selects a slow partial-offload rung. */
+    {
+        const fs::path slow_path = dir / "slow.tsv";
+        write_file(slow_path,
+                   "fast\tcyber_llama\t50\t90000\tfast base\tcode\n"
+                   "slow_rung\tcyber_llama\t70\t90000\tslow rung\tslow,architecture\n"
+                   "next_fast\tcyber_llama\t80\t90000\tnext fast\tcode\n");
+        std::vector<CatalogModel> slow_catalog;
+        CHECK(cyber::meta::load_model_catalog(slow_path.string(), &slow_catalog, &err));
+        CHECK(cyber::meta::select_next_catalog_model(slow_catalog, "fast", 50000, &nodata) ==
+              "next_fast");
+        CHECK(cyber::meta::select_next_catalog_model(slow_catalog, "fast", 1000, &nodata) ==
+              "slow_rung");
+    }
+
     /* Optional 6th column carries comma-separated roles with trimmed tokens;
      * 4/5-column rows keep roles empty. */
     const fs::path roles_path = dir / "roles.tsv";

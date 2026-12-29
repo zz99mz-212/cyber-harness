@@ -203,6 +203,13 @@ std::string select_next_catalog_model(const std::vector<CatalogModel>& catalog,
         if (m.rank <= current_rank) continue;
         if (m.context_tokens < min_context_tokens) continue;
         if (m.provider != "cyber_llama") continue;
+        /* Slow partial-offload/looped models are for short prompts; escalating
+         * long-context work onto one turns a repair attempt into a timeout. */
+        if (min_context_tokens > 32'768) {
+            const bool slow = std::find(m.roles.begin(), m.roles.end(), "slow") !=
+                              m.roles.end();
+            if (slow) continue;
+        }
         /* Next strictly-better rung: lowest rank above current, tie by name. */
         if (best == nullptr || m.rank < best->rank ||
             (m.rank == best->rank && m.name < best->name)) {
