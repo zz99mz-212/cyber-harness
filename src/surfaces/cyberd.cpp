@@ -39,6 +39,7 @@
 #include "cyber/target_oracle.hpp"
 #include "cyber/project_context.hpp"
 #include "cyber/dispatch_ledger.hpp"
+#include "cyber/model_portfolio.hpp"
 #include "cyber/provider_registry.hpp"
 #include "cyber/provider_pool.hpp"
 #include "cyber/provider_transport.hpp"
@@ -522,13 +523,17 @@ struct ProcessProviderStack {
     /* Owns the Snap decision transport when one is configured; declared
      * before the router so it outlives the router's calling std::function. */
     std::unique_ptr<cyber::fleet::SubqClient>   decision_client;
+    /* Declared before the router so it outlives the router's non-owning
+     * portfolio pointer (stack is process-lifetime anyway). */
+    cyber::fleet::ModelPortfolio                 portfolio;
     cyber::control::ModelRouter                 router;
     std::unique_ptr<cyber::fleet::ProviderPool> pool;
     cyber::control::DispatchLedger             ledger;
-    cyber::fleet::ProviderRegistry*            registry    = nullptr;
-    std::string                               ledger_note = "NODATA:not-opened";
-    std::string                               pool_note   = "NODATA:not-initialized";
-    bool                                      initialized = false;
+    cyber::fleet::ProviderRegistry*            registry      = nullptr;
+    std::string                               ledger_note   = "NODATA:not-opened";
+    std::string                               pool_note     = "NODATA:not-initialized";
+    std::string                               portfolio_note = "NODATA:not-loaded";
+    bool                                      initialized   = false;
 };
 
 ProcessProviderStack& process_provider_stack() {
@@ -597,6 +602,28 @@ void init_process_provider_stack(cyber::fleet::ProviderRegistry& registry,
          * dispatch reports it instead of silently using a wrong provider. */
         stack.pool_note = router_err.empty() ? std::string("NODATA:router-load-failed")
                                             : router_err;
+    }
+
+    /* Operator model catalog -> dynamic per-task local model portfolio. A
+     * missing/unreadable catalog is typed NODATA and leaves the portfolio
+     * disabled; the router then keeps its static pick_model behavior and the
+     * daemon still starts. */
+    {
+        const std::string catalog_path =
+            (std::filesystem::path(harness_root) / "config" / "model_catalog.tsv").string();
+        std::string portfolio_err;
+        if (stack.portfolio.load(catalog_path, &portfolio_err)) {
+            stack.portfolio_note = "loaded entries=" + std::to_string(stack.portfolio.size()) +
+                                   " path=" + catalog_path;
+        } else {
+            stack.portfolio_note = portfolio_err.empty()
+                                       ? "NODATA:model-catalog-unavailable:" + catalog_path
+                                       : portfolio_err;
+        }
+        /* Attach even when disabled: ModelRouter checks loaded() and falls
+         * back to the byte-identical static ranking. */
+        stack.router.set_model_portfolio(&stack.portfolio);
+        std::cout << "model_portfolio " << stack.portfolio_note << "\n";
     }
 
     /* ONE adaptive authority: the router consumes the transport runtime's
@@ -6246,7 +6273,7 @@ int main(int argc, char** argv) {
     const std::string cockpit_snapshot_path =
         (std::filesystem::path(repo_root) / ".cyber" / "cockpit" / "kg_snapshot.json").string();
     const auto write_cockpit_snapshot = [&cockpit_snapshot_path, &repo_root, &workspace_db_path,
-                                         &db_path](const char* why) {
+                                         &db_path, &meta_store_path](const char* why) {
         std::string snapshot_err;
         cyber::bridge::SnapshotOverrides overrides;
         if (!workspace_db_path.empty()) {
@@ -6254,6 +6281,10 @@ int main(int argc, char** argv) {
             overrides.mag_db = workspace_db_path;
         }
         if (!db_path.empty()) overrides.receipts_db = db_path;
+        /* The campaign daemon uses a per-run goal store; point the cockpit
+         * snapshot at the same durable goals so the panels show this run's
+         * goal counts instead of the repo default store. */
+        if (!meta_store_path.empty()) overrides.goals_db = meta_store_path;
         const bool snapshot_written = cyber::bridge::write_snapshot_with_defaults(
             repo_root, cockpit_snapshot_path, overrides, &snapshot_err);
         std::cout << "cockpit_snapshot why=" << why

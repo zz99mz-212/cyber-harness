@@ -612,7 +612,7 @@ public sealed class CockpitTruthTests
         XElement tabs = doc.Descendants()
             .Single(e => (string?)e.Attribute(x + "Name") == "WorkspaceTabs");
         XElement[] tabItems = tabs.Elements().Where(e => e.Name.LocalName == "TabItem").ToArray();
-        Assert.True(tabItems.Length >= 16, $"expected the full workspace tab set, found {tabItems.Length}");
+        Assert.True(tabItems.Length >= 17, $"expected the full workspace tab set, found {tabItems.Length}");
 
         foreach (XElement tab in tabItems)
         {
@@ -849,6 +849,7 @@ public sealed class CockpitTruthTests
         yield return new ReceiptReplayViewModel();
         yield return new ChatControllerViewModel(Path.Combine(absent, "conductor_intents.jsonl"));
         yield return new SnapshotPanelsViewModel();
+        yield return new SelfEvolutionViewModel();
         yield return new OperatorInboxViewModel(Path.Combine(absent, "operator_inbox.db"));
         yield return new CockpitKgBridgeViewModel();
     }

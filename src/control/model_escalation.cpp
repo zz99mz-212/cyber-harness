@@ -144,10 +144,20 @@ bool load_model_catalog(const std::string& path, std::vector<CatalogModel>* out,
         m.provider = trim(cols[1]);
         m.rank = parse_int(trim(cols[2]), &rank_ok);
         m.context_tokens = parse_u64(trim(cols[3]), &ctx_ok);
-        if (cols.size() >= 5) {
-            std::string note = cols[4];
-            for (std::size_t i = 5; i < cols.size(); ++i) note += "\t" + cols[i];
-            m.notes = trim(note);
+        if (cols.size() >= 5) m.notes = trim(cols[4]);
+        if (cols.size() >= 6) {
+            const std::string& raw_roles = cols[5];
+            std::size_t start = 0;
+            for (;;) {
+                const std::size_t comma = raw_roles.find(',', start);
+                const std::string token =
+                    trim(comma == std::string::npos
+                             ? raw_roles.substr(start)
+                             : raw_roles.substr(start, comma - start));
+                if (!token.empty()) m.roles.push_back(token);
+                if (comma == std::string::npos) break;
+                start = comma + 1;
+            }
         }
         if (m.name.empty() || !rank_ok || !ctx_ok) {
             if (err) {

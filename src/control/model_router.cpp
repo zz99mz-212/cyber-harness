@@ -8,6 +8,7 @@
 #include "cyber/frontier_wal.hpp"
 #include "cyber/hybrid_model_router.hpp"
 #include "cyber/homeostatic_router_seam.hpp"
+#include "cyber/model_portfolio.hpp"
 #include "cyber/model_tuning.hpp"
 #include "cyber/provider_registry.hpp"
 
@@ -826,6 +827,7 @@ struct ModelRouter::Impl {
     const DispatchLedger*                   ledger = nullptr;
     std::set<std::string>                    unavailable;
     const cyber::tune::ModelTuner*          tuner       = nullptr;
+    const cyber::fleet::ModelPortfolio*     portfolio   = nullptr;
     const HyperflareCalibrator*             hyperflare  = nullptr;
     DecisionFn                              decision_fn;
     RoutingReceiptSink                      receipt_sink;
@@ -929,6 +931,10 @@ void ModelRouter::mark_unavailable(const std::string& provider) {
  * attached rank() honestly reports "NODATA:tuner-absent" in tune=. */
 void ModelRouter::set_model_tuner(const cyber::tune::ModelTuner* tuner) {
     if (impl_) impl_->tuner = tuner;
+}
+
+void ModelRouter::set_model_portfolio(const cyber::fleet::ModelPortfolio* portfolio) {
+    if (impl_) impl_->portfolio = portfolio;
 }
 
 void ModelRouter::set_decision_fn(DecisionFn fn) {
@@ -1237,7 +1243,50 @@ std::vector<RouteChoice> ModelRouter::rank_impl(const RouteRequest& raw_request,
 
         const bool decision_ready =
             task == nullptr || !task->decision || static_cast<bool>(impl_->decision_fn);
-        const std::string model = pick_model(task, fitting, decision_ready);
+        /* Decision tasks keep the existing gated pick_model path. For every
+         * other task, an attached+loaded ModelPortfolio dynamically ranks the
+         * fitting models inside this provider from the catalog + live tuner
+         * observations; without a portfolio the static pick is unchanged. */
+        const bool portfolio_active =
+            impl_->portfolio != nullptr && impl_->portfolio->loaded() &&
+            !(task != nullptr && task->decision);
+        std::string model;
+        double      portfolio_score = 0.0;
+        std::string portfolio_note;
+        bool        portfolio_used = false;
+        if (portfolio_active) {
+            std::vector<cyber::fleet::ModelObservation> observations;
+            observations.reserve(fitting.size());
+            for (const std::string& id : fitting) {
+                cyber::fleet::ModelObservation obs;
+                obs.provider = spec.name;
+                obs.model    = id;
+                if (impl_->tuner != nullptr) {
+                    if (const auto state = impl_->tuner->state(spec.name, id);
+                        state.has_value()) {
+                        obs.observations = static_cast<uint32_t>(std::min<uint64_t>(
+                            state->observations, 0xFFFFFFFFull));
+                        obs.pulls      = obs.observations;
+                        obs.success_rate = state->success_rate;
+                        obs.latency_ms = state->ewma_latency_ms;
+                    }
+                }
+                observations.push_back(std::move(obs));
+            }
+            const std::vector<cyber::fleet::ModelRank> ranked_models =
+                impl_->portfolio->rank(
+                    request.task_class, request.context_tokens, spec.name, fitting,
+                    observations, cyber::fleet::ModelPortfolio::kDefaultExploration);
+            /* Every fitting model was excluded by catalog context. */
+            if (ranked_models.empty()) continue;
+            model = ranked_models.front().model;
+            portfolio_score = ranked_models.front().score;
+            portfolio_note = " portfolio=" + fmt_score(portfolio_score) + ":" +
+                             ranked_models.front().reason;
+            portfolio_used = true;
+        } else {
+            model = pick_model(task, fitting, decision_ready);
+        }
         const auto        note_it = capability_notes.find(model);
         const std::string capability_note =
             note_it == capability_notes.end() ? std::string() : note_it->second;
@@ -1247,6 +1296,9 @@ std::vector<RouteChoice> ModelRouter::rank_impl(const RouteRequest& raw_request,
         if (task != nullptr && task->provider == spec.name) score += task->bonus;
         if (goal != nullptr && goal->provider == spec.name) score += goal->bonus;
         if (request.needs_tools && tool_capable(spec.kind)) score += 5.0;
+        /* Small bounded portfolio contribution: task affinity breaks ties
+         * between providers without overriding priority/locality/gates. */
+        if (portfolio_used) score += 0.05 * portfolio_score;
 
         std::string tune_reason = "NODATA:tuner-absent";
         if (impl_->tuner != nullptr) {
@@ -1341,7 +1393,8 @@ std::vector<RouteChoice> ModelRouter::rank_impl(const RouteRequest& raw_request,
                                            : std::string("none")) +
                           " tune=" + tune_reason +
                           " cost=" + cost_reason +
-                          capability_note + locality_note + hyperflare_note + guardrail_note;
+                          capability_note + locality_note + hyperflare_note + guardrail_note +
+                          portfolio_note;
         cands.push_back(std::move(c));
     }
 

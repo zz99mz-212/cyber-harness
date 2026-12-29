@@ -63,6 +63,7 @@ set(CYBER_LIB_SOURCES
     src/control/sheaf_efe_forager.cpp
     src/control/meta_orchestrator.cpp
     src/control/model_escalation.cpp
+    src/fleet/model_portfolio.cpp
     src/control/fog_context.cpp
     src/control/architecture_plan.cpp
     src/control/phase_scheduler.cpp
@@ -506,6 +507,7 @@ foreach(t
     test_discovery
     test_meta_orchestrator
     test_model_escalation
+    test_model_portfolio
     test_fog_context
     test_bridge_elicitation
     test_physics

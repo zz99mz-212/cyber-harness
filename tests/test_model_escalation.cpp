@@ -107,6 +107,30 @@ void test_catalog_and_selection() {
     CHECK(cyber::meta::select_next_catalog_model(catalog, "", 1000, &nodata).empty());
     CHECK(nodata == "NODATA:current-model-unset");
 
+    /* Optional 6th column carries comma-separated roles with trimmed tokens;
+     * 4/5-column rows keep roles empty. */
+    const fs::path roles_path = dir / "roles.tsv";
+    write_file(roles_path,
+               "four\tcyber_llama\t10\t100000\n"
+               "five\tcyber_llama\t20\t100000\tnotes only\n"
+               "six\tcyber_llama\t30\t128000\tcode writer\t code , repair , fast \n");
+    std::vector<CatalogModel> roles_catalog;
+    CHECK(cyber::meta::load_model_catalog(roles_path.string(), &roles_catalog, &err));
+    CHECK(err.empty());
+    CHECK(roles_catalog.size() == 3);
+    if (roles_catalog.size() == 3) {
+        CHECK(roles_catalog[0].roles.empty());
+        CHECK(roles_catalog[1].roles.empty());
+        CHECK(roles_catalog[1].notes == "notes only");
+        CHECK(roles_catalog[2].notes == "code writer");
+        CHECK(roles_catalog[2].roles.size() == 3);
+        if (roles_catalog[2].roles.size() == 3) {
+            CHECK(roles_catalog[2].roles[0] == "code");
+            CHECK(roles_catalog[2].roles[1] == "repair");
+            CHECK(roles_catalog[2].roles[2] == "fast");
+        }
+    }
+
     /* Missing and malformed catalogs are typed, never silently empty. */
     CHECK(!cyber::meta::load_model_catalog((dir / "missing.tsv").string(), &catalog, &err));
     CHECK(err.rfind("NODATA:model-catalog-unavailable:", 0) == 0);

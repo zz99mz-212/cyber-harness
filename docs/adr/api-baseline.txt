@@ -21180,6 +21180,7 @@ include/cyber/model_escalation.hpp	var	cyber::meta::CatalogModel::name	std::stri
 include/cyber/model_escalation.hpp	var	cyber::meta::CatalogModel::notes	std::string
 include/cyber/model_escalation.hpp	var	cyber::meta::CatalogModel::provider	std::string
 include/cyber/model_escalation.hpp	var	cyber::meta::CatalogModel::rank	int
+include/cyber/model_escalation.hpp	var	cyber::meta::CatalogModel::roles	std::vector<std::string>
 include/cyber/model_escalation.hpp	var	cyber::meta::EscalationConfig::catalog_path	std::string
 include/cyber/model_escalation.hpp	var	cyber::meta::EscalationConfig::current_model	std::string
 include/cyber/model_escalation.hpp	var	cyber::meta::EscalationConfig::enabled	bool
@@ -21853,6 +21854,36 @@ include/cyber/model_learning.hpp	var	cyber::learn::RouterPolicy::TaskData::arms	
 include/cyber/model_learning.hpp	var	cyber::learn::RouterPolicy::TaskData::fallback	std::string
 include/cyber/model_learning.hpp	var	cyber::learn::RouterPolicy::exploration_	double
 include/cyber/model_learning.hpp	var	cyber::learn::RouterPolicy::tasks_	std::map<std::string, TaskData>
+include/cyber/model_portfolio.hpp	const	cyber::fleet::ModelPortfolio::kDefaultExploration	static constexpr double
+include/cyber/model_portfolio.hpp	func	cyber::fleet::ModelPortfolio::catalog	const std::vector<cyber::meta::CatalogModel>& () const noexcept
+include/cyber/model_portfolio.hpp	func	cyber::fleet::ModelPortfolio::catalog_path	const std::string& () const noexcept
+include/cyber/model_portfolio.hpp	func	cyber::fleet::ModelPortfolio::find	const cyber::meta::CatalogModel* (std::string_view,std::string_view) const noexcept
+include/cyber/model_portfolio.hpp	func	cyber::fleet::ModelPortfolio::load	bool (const std::string&,std::string*)
+include/cyber/model_portfolio.hpp	func	cyber::fleet::ModelPortfolio::loaded	bool () const noexcept
+include/cyber/model_portfolio.hpp	func	cyber::fleet::ModelPortfolio::nodata	const std::string& () const noexcept
+include/cyber/model_portfolio.hpp	func	cyber::fleet::ModelPortfolio::rank	std::vector<ModelRank> (std::string_view,uint64_t,std::string_view,const std::vector<std::string>&,const std::vector<ModelObservation>&,double) const
+include/cyber/model_portfolio.hpp	func	cyber::fleet::ModelPortfolio::size	std::size_t () const noexcept
+include/cyber/model_portfolio.hpp	func	cyber::fleet::ModelPortfolio::task_role	std::string (std::string_view)
+include/cyber/model_portfolio.hpp	type	cyber::fleet::ModelObservation	struct ModelObservation
+include/cyber/model_portfolio.hpp	type	cyber::fleet::ModelPortfolio	class ModelPortfolio
+include/cyber/model_portfolio.hpp	type	cyber::fleet::ModelRank	struct ModelRank
+include/cyber/model_portfolio.hpp	var	cyber::fleet::ModelObservation::latency_ms	double
+include/cyber/model_portfolio.hpp	var	cyber::fleet::ModelObservation::model	std::string
+include/cyber/model_portfolio.hpp	var	cyber::fleet::ModelObservation::observations	uint32_t
+include/cyber/model_portfolio.hpp	var	cyber::fleet::ModelObservation::provider	std::string
+include/cyber/model_portfolio.hpp	var	cyber::fleet::ModelObservation::pulls	uint32_t
+include/cyber/model_portfolio.hpp	var	cyber::fleet::ModelObservation::success_rate	double
+include/cyber/model_portfolio.hpp	var	cyber::fleet::ModelPortfolio::catalog_	std::vector<cyber::meta::CatalogModel>
+include/cyber/model_portfolio.hpp	var	cyber::fleet::ModelPortfolio::catalog_path_	std::string
+include/cyber/model_portfolio.hpp	var	cyber::fleet::ModelPortfolio::loaded_	bool
+include/cyber/model_portfolio.hpp	var	cyber::fleet::ModelPortfolio::nodata_	std::string
+include/cyber/model_portfolio.hpp	var	cyber::fleet::ModelRank::catalog_rank	int
+include/cyber/model_portfolio.hpp	var	cyber::fleet::ModelRank::cataloged	bool
+include/cyber/model_portfolio.hpp	var	cyber::fleet::ModelRank::model	std::string
+include/cyber/model_portfolio.hpp	var	cyber::fleet::ModelRank::provider	std::string
+include/cyber/model_portfolio.hpp	var	cyber::fleet::ModelRank::reason	std::string
+include/cyber/model_portfolio.hpp	var	cyber::fleet::ModelRank::role	std::string
+include/cyber/model_portfolio.hpp	var	cyber::fleet::ModelRank::score	double
 include/cyber/model_router.hpp	func	cyber::control::CalibrationBucket::hoeffding_margin	double (double,double) const noexcept
 include/cyber/model_router.hpp	func	cyber::control::CalibrationBucket::lower_confidence_bound	double (double,double) const noexcept
 include/cyber/model_router.hpp	func	cyber::control::CalibrationBucket::observe	void (double,double) noexcept
@@ -21886,6 +21917,7 @@ include/cyber/model_router.hpp	func	cyber::control::ModelRouter::set_decision_fn
 include/cyber/model_router.hpp	func	cyber::control::ModelRouter::set_dispatch_ledger	void (const DispatchLedger*)
 include/cyber/model_router.hpp	func	cyber::control::ModelRouter::set_hyperflare_calibrator	void (const HyperflareCalibrator*)
 include/cyber/model_router.hpp	func	cyber::control::ModelRouter::set_locality_policy	void (const LocalityPolicy&)
+include/cyber/model_router.hpp	func	cyber::control::ModelRouter::set_model_portfolio	void (const cyber::fleet::ModelPortfolio*)
 include/cyber/model_router.hpp	func	cyber::control::ModelRouter::set_model_tuner	void (const cyber::tune::ModelTuner*)
 include/cyber/model_router.hpp	func	cyber::control::ModelRouter::set_now	void (int64_t)
 include/cyber/model_router.hpp	func	cyber::control::ModelRouter::set_routing_receipt_sink	void (RoutingReceiptSink)
@@ -21912,6 +21944,7 @@ include/cyber/model_router.hpp	type	cyber::control::RouteRequest	struct RouteReq
 include/cyber/model_router.hpp	type	cyber::control::RoutingReceipt	struct RoutingReceipt
 include/cyber/model_router.hpp	type	cyber::control::RoutingReceiptSink	std::function<bool(const RoutingReceipt& receipt, std::string* err)>
 include/cyber/model_router.hpp	type	cyber::fleet::CapabilityMatrix	class CapabilityMatrix
+include/cyber/model_router.hpp	type	cyber::fleet::ModelPortfolio	class ModelPortfolio
 include/cyber/model_router.hpp	type	cyber::fleet::ProviderRegistry	class ProviderRegistry
 include/cyber/model_router.hpp	type	cyber::tune::ModelTuner	class ModelTuner
 include/cyber/model_router.hpp	var	cyber::control::CalibrationBucket::ewma_mean	double

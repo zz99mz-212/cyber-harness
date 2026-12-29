@@ -84,6 +84,7 @@ public sealed class MissionControlViewModel : INotifyPropertyChanged
         ReceiptReplay = new ReceiptReplayViewModel();
         ChatController = new ChatControllerViewModel(ResolveIntentQueuePath());
         SnapshotPanels = new SnapshotPanelsViewModel();
+        SelfEvolution = new SelfEvolutionViewModel();
         OperatorInbox = new OperatorInboxViewModel();
         Chat = new ChatSurfaceViewModel(_repoRoot, query => SideChat.RunDeterministic(query));
 
@@ -162,6 +163,7 @@ public sealed class MissionControlViewModel : INotifyPropertyChanged
     public ReceiptReplayViewModel ReceiptReplay { get; }
     public ChatControllerViewModel ChatController { get; }
     public SnapshotPanelsViewModel SnapshotPanels { get; }
+    public SelfEvolutionViewModel SelfEvolution { get; }
     public OperatorInboxViewModel OperatorInbox { get; }
     public ChatSurfaceViewModel Chat { get; }
     public ObservableCollection<LaneNodeItem> ActiveLanes { get; }
@@ -473,7 +475,8 @@ public sealed class MissionControlViewModel : INotifyPropertyChanged
         new MissionPanelDescriptor { Index = 12, Title = "12. Receipt Chain / Replay Viewer" },
         new MissionPanelDescriptor { Index = 13, Title = "13. Chat-as-Controller (ConductorIntent Composer)" },
         new MissionPanelDescriptor { Index = 14, Title = "14. KG Bridge (snapshot)" },
-        new MissionPanelDescriptor { Index = 15, Title = "15. Snapshot Panels (seal/discovery/goals/plans/synthesis/tunables/providers)" }
+        new MissionPanelDescriptor { Index = 15, Title = "15. Snapshot Panels (seal/discovery/goals/plans/synthesis/tunables/providers)" },
+        new MissionPanelDescriptor { Index = 16, Title = "16. Self-Evolution (live campaigns: cyber-harness / cyber-llama)" }
     };
 
     public string AbiBanner
@@ -736,6 +739,7 @@ public sealed class MissionControlViewModel : INotifyPropertyChanged
         ChatController.RefreshQueue();
         DysonKg.KgBridge.Refresh(null);
         SnapshotPanels.Refresh(null);
+        SelfEvolution.Refresh(null);
         OperatorInbox.Refresh(null);
     }
 

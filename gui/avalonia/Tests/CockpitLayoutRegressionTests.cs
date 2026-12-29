@@ -66,7 +66,7 @@ public sealed class CockpitLayoutRegressionTests
                     "cyber.shell.rail.project-repo-path",
                     "cyber.shell.rail.discovery"
                 };
-                for (int i = 0; i <= 15; i++)
+                for (int i = 0; i <= 16; i++)
                 {
                     ids.Add($"cyber.shell.rail.panel.{i}");
                 }

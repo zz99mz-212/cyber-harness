@@ -1,20 +1,31 @@
-# Model escalation catalog for cyber-harness self-evolution.
-# Columns: name <TAB> provider <TAB> rank <TAB> context_tokens [<TAB> notes]
-# Rank is the operator-declared escalation ladder, not a benchmark claim:
-# strictly higher rank is considered a better model for exhausted work. The
-# next rung (lowest rank above the current model) that still satisfies the
-# work's context requirement is selected; no rung yields a typed
+# Model catalog for cyber-harness local model portfolio + escalation ladder.
+# Columns: name <TAB> provider <TAB> rank <TAB> context_tokens <TAB> notes <TAB> roles
+# Rank is the operator-declared escalation rung, not a benchmark claim:
+# strictly higher rank is considered a better escalation target for exhausted
+# work. The next rung (lowest rank above the current model) that still
+# satisfies the work's context requirement is selected; no rung yields a typed
 # NODATA:no-better-catalog-model, never a silent downgrade. Local inference
 # stays primary (provider cyber_llama on the loopback router; models_max=1
 # loads the requested preset on demand).
 #
-# Context values match the router presets in
-# ~/.config/cyber-llama/router/models.ini (Discover another model and add a
+# roles is the task-class affinity vocabulary for the dynamic model portfolio
+# (code, repair, reason, research, architecture, deep, long-context, classify,
+# fast, draft, general); ModelRouter ranks every fitting model by role match,
+# observed success/latency and exploration instead of locking onto one model.
+# Roles are assigned so each model leads its strength: Qwen synthesis/repair,
+# Dory2/Nemotron research+reason, LFM/gemma-E4B classification, Bonsai
+# architecture, with measured tuner success/latency able to reorder any task.
+#
+# Context values track the router presets in
+# ~/.config/cyber-llama/router/models.ini. Discover another model and add a
 # row here; the escalation queue keeps exhausted entries so they promote when
-# a stronger catalog model appears).
-LFM2.5-1.2B-Instruct-Q8_0	cyber_llama	20	128000	small draft/quick local model
-gemma-4-E4B-it-Q4_K_M	cyber_llama	35	131072	local mid-tier; below the 9B default
-Qwen3.5-9B-Q4_K_M	cyber_llama	50	73728	default local synthesis/repair model
-NVIDIA-Nemotron-3-Nano-4B-Q8_0	cyber_llama	60	295936	first escalation rung: 4B hybrid arch with wide context
-gemma-4-12B-it-QAT-Q4_0	cyber_llama	70	2048	high rank but only 2k context; excluded when work needs more
-Bonsai-27B-Q1_0	cyber_llama	90	67584	top local escalation rung: 27B MoE-class model
+# a stronger catalog model appears.
+LFM2.5-1.2B-Instruct-Q8_0	cyber_llama	20	128000	small fast local draft/classify model	classify,fast,draft,repair,general
+gemma-4-E4B-it-Q4_K_M	cyber_llama	35	131072	lightweight local assistant	classify,fast,general
+rnj-1-instruct-Q4_K_M	cyber_llama	45	27648	local mid-size instruct model	reason,general
+
+Qwen3.5-9B-Q4_K_M	cyber_llama	50	82944	primary local synthesis/repair model with tuned 72k context	code,repair,reason,research,general
+NVIDIA-Nemotron-3-Nano-4B-Q8_0	cyber_llama	60	300032	wide-context hybrid local reasoning model	research,reason,long-context
+NVIDIA-Nemotron-Labs-Dory2.0-4B-BF16	cyber_llama	65	16384	looped hybrid Dory2 local deep-reasoning model	research,deep,architecture,long-context
+gemma-4-12B-it-QAT-Q4_0	cyber_llama	70	32768	high rank mid-size model for small-context reasoning	reason
+Bonsai-27B-Q1_0	cyber_llama	90	56320	top local escalation rung: 27B model	architecture

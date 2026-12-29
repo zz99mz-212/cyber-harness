@@ -45,6 +45,7 @@ class DispatchLedger;
 namespace cyber::fleet {
 class ProviderRegistry;
 class CapabilityMatrix;
+class ModelPortfolio;
 } // namespace cyber::fleet
 
 namespace cyber::tune {
@@ -300,6 +301,14 @@ public:
     /* Non-owning adaptive tuner (cooldowns, success rate, latency).  Must
      * outlive the router.  nullptr detaches. */
     void set_model_tuner(const cyber::tune::ModelTuner* tuner);
+
+    /* Optional non-owning model portfolio (operator catalog + live
+     * observations). Must outlive the router. nullptr detaches and restores
+     * the byte-identical static ranking. When attached AND loaded it ranks
+     * fitting models inside each provider per request task_class; decision
+     * tasks keep the existing decision-gate pick. A portfolio whose catalog
+     * failed to load is disabled and the router falls back to static picks. */
+    void set_model_portfolio(const cyber::fleet::ModelPortfolio* portfolio);
 
     /* Injected Snap decision transport (see DecisionFn). Empty detaches: a
      * decision task then falls back typed, never as if it had decided. */

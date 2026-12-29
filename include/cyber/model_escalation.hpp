@@ -37,6 +37,10 @@ struct CatalogModel {
     int         rank = 0;
     uint64_t    context_tokens = 0;
     std::string notes;
+    /* Optional 6th TSV column: comma-separated role/capability tokens
+     * (e.g. "code,repair" or "reason,deep"), whitespace trimmed. Empty for
+     * 4/5-column catalogs so existing files keep working unchanged. */
+    std::vector<std::string> roles;
 };
 
 struct EscalationEntry {
@@ -74,8 +78,11 @@ struct EscalationConfig {
 };
 
 /* Parses config/model_catalog.tsv: one model per line,
- *   name <TAB> provider <TAB> rank <TAB> context_tokens [<TAB> notes]
- * Blank lines and '#' comments ignored. Errors are typed NODATA strings. */
+ *   name <TAB> provider <TAB> rank <TAB> context_tokens
+ *        [<TAB> notes [<TAB> roles]]
+ * The notes column is optional; the roles column is an optional 6th TSV
+ * column of comma-separated tokens (whitespace trimmed). Blank lines and '#'
+ * comments ignored. Errors are typed NODATA strings. */
 bool load_model_catalog(const std::string& path, std::vector<CatalogModel>* out,
                         std::string* err = nullptr);
 

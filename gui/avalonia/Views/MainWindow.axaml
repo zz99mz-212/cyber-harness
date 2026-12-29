@@ -116,6 +116,7 @@
               <Button Classes="nav" Content="◈  Chat controller" Command="{Binding OpenPanelCommand}" CommandParameter="13" AutomationProperties.AutomationId="cyber.shell.rail.panel.13" />
               <Button Classes="nav" Content="◈  KG bridge" Command="{Binding OpenPanelCommand}" CommandParameter="14" AutomationProperties.AutomationId="cyber.shell.rail.panel.14" />
               <Button Classes="nav" Content="◈  Snapshot panels" Command="{Binding OpenPanelCommand}" CommandParameter="15" AutomationProperties.AutomationId="cyber.shell.rail.panel.15" />
+              <Button Classes="nav" Content="◈  Self-evolution" Command="{Binding OpenPanelCommand}" CommandParameter="16" AutomationProperties.AutomationId="cyber.shell.rail.panel.16" />
             </StackPanel>
           </StackPanel>
 
@@ -1568,6 +1569,132 @@
               </Border>
             </StackPanel>
           </ScrollViewer>
+        </Grid>
+      </TabItem>
+
+      <!-- PANEL 16: live self-evolution campaigns (cyber-harness + cyber-llama).
+           Every source is read-only and cached in SelfEvolutionReader; absent or
+           malformed inputs render as typed NODATA strings, never fabricated zeros. -->
+      <TabItem Header="16. Self-Evolution">
+        <Grid RowDefinitions="Auto,*" Margin="12" RowSpacing="8">
+          <StackPanel Grid.Row="0" Spacing="3">
+            <TextBlock Text="{Binding SelfEvolution.SourceChip}" Foreground="#F78C6B" FontFamily="Monospace" FontSize="12" TextWrapping="Wrap" />
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Grid.Column="0" Text="{Binding SelfEvolution.RootSummary}" Foreground="#85C1E9" FontFamily="Monospace" FontSize="11" TextWrapping="Wrap" />
+              <Button Grid.Column="1" Content="Refresh Self-Evolution" Command="{Binding SelfEvolution.RefreshCommand}" AutomationProperties.Name="Refresh Self-Evolution" />
+            </Grid>
+          </StackPanel>
+
+          <ItemsControl Grid.Row="1" ItemsSource="{Binding SelfEvolution.Campaigns}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <UniformGrid Columns="2" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:SelfEvolutionCampaignViewModel">
+                <ScrollViewer Margin="7">
+                  <StackPanel Spacing="8">
+                    <Border Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="10">
+                      <StackPanel Spacing="5">
+                        <Grid ColumnDefinitions="*,Auto">
+                          <TextBlock Grid.Column="0" Text="{Binding CampaignName}" Foreground="#58D6FF" FontWeight="Bold" FontSize="14" />
+                          <Border Grid.Column="1" Classes="chip">
+                            <TextBlock Text="{Binding SourceChip}" FontFamily="Monospace" FontSize="10" TextWrapping="Wrap" />
+                          </Border>
+                        </Grid>
+                        <TextBlock Text="{Binding DirectoryPath}" Foreground="#9BB0C9" FontFamily="Monospace" FontSize="10" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding LedgerSummary}" Foreground="#7CE38B" FontFamily="Monospace" FontSize="11" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding ActionsSummary}" Foreground="#85C1E9" FontFamily="Monospace" FontSize="11" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding LatestEventSummary}" Foreground="#FFD166" FontFamily="Monospace" FontSize="11" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </Border>
+
+                    <Border Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="10">
+                      <StackPanel Spacing="5">
+                        <TextBlock Text="GOALS (active / parked sample)" Foreground="#58D6FF" FontWeight="Bold" FontSize="12" />
+                        <TextBlock Text="{Binding GoalsSummary}" Foreground="#7CE38B" FontFamily="Monospace" FontSize="11" TextWrapping="Wrap" />
+                        <ListBox ItemsSource="{Binding Goals}" Background="#0D1524" MaxHeight="150" AutomationProperties.Name="Self-Evolution goals">
+                          <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:SelfEvolutionGoalRow">
+                              <StackPanel Margin="2" Spacing="1">
+                                <TextBlock Text="{Binding Id}" Foreground="#E6F1FF" FontFamily="Monospace" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding Target}" Foreground="#85C1E9" FontFamily="Monospace" FontSize="10" TextTrimming="CharacterEllipsis" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                  <TextBlock Text="{Binding StateText}" Foreground="#7CE38B" FontFamily="Monospace" FontSize="10" />
+                                  <TextBlock Text="{Binding ParkedText}" Foreground="#FFD166" FontFamily="Monospace" FontSize="10" />
+                                  <TextBlock Text="{Binding ParkReason}" Foreground="#9BB0C9" FontFamily="Monospace" FontSize="10" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                              </StackPanel>
+                            </DataTemplate>
+                          </ListBox.ItemTemplate>
+                        </ListBox>
+                      </StackPanel>
+                    </Border>
+
+                    <Border Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="10">
+                      <StackPanel Spacing="5">
+                        <TextBlock Text="MODEL ESCALATIONS (latest)" Foreground="#58D6FF" FontWeight="Bold" FontSize="12" />
+                        <TextBlock Text="{Binding EscalationSummary}" Foreground="#7CE38B" FontFamily="Monospace" FontSize="11" TextWrapping="Wrap" />
+                        <ListBox ItemsSource="{Binding Escalations}" Background="#0D1524" MaxHeight="150" AutomationProperties.Name="Self-Evolution escalations">
+                          <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:SelfEvolutionEscalationRow">
+                              <StackPanel Margin="2" Spacing="1">
+                                <Grid ColumnDefinitions="85,*,Auto">
+                                  <TextBlock Grid.Column="0" Text="{Binding Status}" Foreground="#FFD166" FontFamily="Monospace" FontSize="11" />
+                                  <TextBlock Grid.Column="1" Text="{Binding WorkId}" Foreground="#E6F1FF" FontFamily="Monospace" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                  <TextBlock Grid.Column="2" Text="{Binding AttemptsText}" Foreground="#85C1E9" FontFamily="Monospace" FontSize="10" />
+                                </Grid>
+                                <TextBlock Text="{Binding ModelTransition}" Foreground="#7CE38B" FontFamily="Monospace" FontSize="10" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding Reason}" Foreground="#9BB0C9" FontFamily="Monospace" FontSize="10" TextWrapping="Wrap" />
+                              </StackPanel>
+                            </DataTemplate>
+                          </ListBox.ItemTemplate>
+                        </ListBox>
+                      </StackPanel>
+                    </Border>
+
+                    <Border Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="10">
+                      <StackPanel Spacing="5">
+                        <TextBlock Text="RECENT META EVENTS (newest first, max 40)" Foreground="#58D6FF" FontWeight="Bold" FontSize="12" />
+                        <ListBox ItemsSource="{Binding RecentEvents}" Background="#0D1524" MaxHeight="240" AutomationProperties.Name="Self-Evolution meta events">
+                          <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:SelfEvolutionEventRow">
+                              <StackPanel Margin="2" Spacing="1">
+                                <Grid ColumnDefinitions="50,110,*">
+                                  <TextBlock Grid.Column="0" Text="{Binding SeqText}" Foreground="#FFD166" FontFamily="Monospace" FontSize="11" />
+                                  <TextBlock Grid.Column="1" Text="{Binding Action}" Foreground="#58D6FF" FontFamily="Monospace" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                  <TextBlock Grid.Column="2" Text="{Binding WorkId}" Foreground="#E6F1FF" FontFamily="Monospace" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                </Grid>
+                                <TextBlock Text="{Binding Reason}" Foreground="#9BB0C9" FontFamily="Monospace" FontSize="10" TextWrapping="Wrap" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                  <TextBlock Text="{Binding GoalId}" Foreground="#85C1E9" FontFamily="Monospace" FontSize="10" TextTrimming="CharacterEllipsis" />
+                                  <TextBlock Text="{Binding ReceiptSha}" Foreground="#7CE38B" FontFamily="Monospace" FontSize="10" />
+                                  <TextBlock Text="{Binding ClosureText}" Foreground="#FFD166" FontFamily="Monospace" FontSize="10" />
+                                </StackPanel>
+                              </StackPanel>
+                            </DataTemplate>
+                          </ListBox.ItemTemplate>
+                        </ListBox>
+                      </StackPanel>
+                    </Border>
+
+                    <Border Background="#121C2E" BorderBrush="#223554" BorderThickness="1" CornerRadius="6" Padding="10">
+                      <StackPanel Spacing="5">
+                        <TextBlock Text="SEALED COMMITS / P6 / SUPERVISOR / RUN LOG" Foreground="#58D6FF" FontWeight="Bold" FontSize="12" />
+                        <TextBlock Text="{Binding SealedSummary}" Foreground="#7CE38B" FontFamily="Monospace" FontSize="11" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding P6Summary}" Foreground="#7CE38B" FontFamily="Monospace" FontSize="11" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding SupervisorSummary}" Foreground="#85C1E9" FontFamily="Monospace" FontSize="11" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding RunLogLine, StringFormat='run.log: {0}'}" Foreground="#FFD166" FontFamily="Monospace" FontSize="11" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding FileTimesSummary}" Foreground="#9BB0C9" FontFamily="Monospace" FontSize="10" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding NotesText}" Foreground="#F78C6B" FontFamily="Monospace" FontSize="10" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </Border>
+                  </StackPanel>
+                </ScrollViewer>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
         </Grid>
       </TabItem>
 
