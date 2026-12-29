@@ -20,12 +20,12 @@
 # ~/.config/cyber-llama/router/models.ini. Discover another model and add a
 # row here; the escalation queue keeps exhausted entries so they promote when
 # a stronger catalog model appears.
-LFM2.5-1.2B-Instruct-Q8_0	cyber_llama	20	128000	small fast local draft/classify model	classify,fast,draft,repair,general
-gemma-4-E4B-it-Q4_K_M	cyber_llama	35	131072	lightweight local assistant	classify,fast,general
-rnj-1-instruct-Q4_K_M	cyber_llama	45	27648	local mid-size instruct model	reason,general
+LFM2.5-1.2B-Instruct-Q8_0	cyber_llama	20	128000	small fast local draft/classify model	classify,fast,draft,repair,general,small
+gemma-4-E4B-it-Q4_K_M	cyber_llama	30	131072	lightweight small local assistant	classify,fast,general,small
+rnj-1-instruct-Q4_K_M	cyber_llama	35	27648	local mid-size instruct model	reason,general
 
-Qwen3.5-9B-Q4_K_M	cyber_llama	50	82944	primary local synthesis/repair model with tuned 72k context	code,repair,reason,research,general
-NVIDIA-Nemotron-3-Nano-4B-Q8_0	cyber_llama	60	300032	wide-context hybrid local reasoning model	research,reason,long-context
-NVIDIA-Nemotron-Labs-Dory2.0-4B-BF16	cyber_llama	65	16384	looped hybrid Dory2 local deep-reasoning model (partial offload)	research,deep,architecture,long-context,slow
-gemma-4-12B-it-QAT-Q4_0	cyber_llama	70	32768	mid-size model partial offload (short prompts)	reason,slow
+Qwen3.5-9B-Q4_K_M	cyber_llama	50	82944	local synthesis/repair fallback model with tuned 81k context	code,repair,reason,research,general
+NVIDIA-Nemotron-3-Nano-4B-Q8_0	cyber_llama	40	300032	wide-context hybrid small reasoning/code model	research,reason,architecture,code,repair,long-context,small
+NVIDIA-Nemotron-Labs-Dory2.0-4B-BF16	cyber_llama	45	16384	looped hybrid small Dory2 deep-reasoning model (partial offload)	research,deep,architecture,long-context,slow,small
+gemma-4-12B-it-QAT-Q4_0	cyber_llama	60	32768	mid-size model partial offload (short prompts)	reason,slow
 Bonsai-27B-Q1_0	cyber_llama	90	56320	top local escalation rung: 27B model	architecture,slow

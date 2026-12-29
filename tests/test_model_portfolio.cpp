@@ -302,6 +302,23 @@ void test_slow_role_workload_guard() {
     }
 }
 
+void test_small_model_prior() {
+    const fs::path dir = scratch_dir();
+    const std::string catalog_path = write_file(
+        dir, "small.tsv",
+        "large\tcyber_llama\t50\t100000\t\tresearch,general\n"
+        "tiny\tcyber_llama\t20\t100000\t\tresearch,general,small\n");
+    ModelPortfolio portfolio;
+    std::string err;
+    CHECK(portfolio.load(catalog_path, &err));
+    const auto ranks = portfolio.rank("research", 1000, "cyber_llama",
+                                      {"large", "tiny"}, {}, 0.0);
+    CHECK(top_model(ranks) == "tiny");
+    if (!ranks.empty()) {
+        CHECK(ranks.front().reason.find("+small(+8.00)") != std::string::npos);
+    }
+}
+
 void test_determinism() {
     const fs::path dir = scratch_dir();
     const std::string catalog_path = write_file(dir, "det.tsv", kRolesCatalog);
@@ -435,6 +452,7 @@ int main() {
     test_observations_flip_winner();
     test_exploration_lifts_untried();
     test_slow_role_workload_guard();
+    test_small_model_prior();
     test_determinism();
     test_router_integration(noon);
 

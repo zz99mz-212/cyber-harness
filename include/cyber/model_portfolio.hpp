@@ -44,6 +44,11 @@
  *                        "slow" (partial-offload / looped models that are
  *                        useful for short prompts but too slow for long ones);
  *                        the reason carries slow=...
+ *   small-model prior    +8 when roles contain "small" (1.2B-4B local models
+ *                        are preferred when they fit and are not slow-guarded,
+ *                        so harness scaffolding carries capability instead of
+ *                        defaulting to a larger model); reason carries
+ *                        +small(+8.00)
  *   observations (>0)    +18 * clamp(success_rate, 0, 1)
  *                        -min(6.0, latency_ms / 1000.0)  bounded latency cost
  *   observations (==0)   +5 exploration prior

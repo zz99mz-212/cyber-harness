@@ -41,6 +41,7 @@ struct RoleScore {
     double      score = 0.0;
     std::string label;
     bool        slow  = false;
+    bool        small = false;
 };
 
 RoleScore score_roles(const std::vector<std::string>& raw_roles,
@@ -70,6 +71,7 @@ RoleScore score_roles(const std::vector<std::string>& raw_roles,
         if (tok == "architecture") has_arch = true;
         if (tok == "long-context") has_long_context = true;
         if (tok == "slow") out.slow = true;
+        if (tok == "small") out.small = true;
         if (task_role == "code" && tok == "repair") has_alias = true;
         if (task_role == "reason" && tok == "deep") has_alias = true;
         if (task_role == "research" && tok == "architecture") has_alias = true;
@@ -116,6 +118,10 @@ RoleScore score_roles(const std::vector<std::string>& raw_roles,
     if (context_tokens > 32'768 && has_long_context) {
         score += 6.0;
         label += "+long-context(+6.00)";
+    }
+    if (out.small) {
+        score += 8.0;
+        label += "+small(+8.00)";
     }
     out.score = score;
     out.label = label;
