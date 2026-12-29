@@ -273,6 +273,35 @@ void test_exploration_lifts_untried() {
                                   std::string::npos);
 }
 
+void test_slow_role_workload_guard() {
+    const fs::path dir = scratch_dir();
+    const std::string catalog_path = write_file(
+        dir, "slow.tsv",
+        "normal\tcyber_llama\t50\t100000\t\tresearch\n"
+        "slow\tcyber_llama\t60\t100000\t\tresearch,architecture,slow\n");
+    ModelPortfolio portfolio;
+    std::string err;
+    CHECK(portfolio.load(catalog_path, &err));
+    const std::vector<std::string> candidates = {"normal", "slow"};
+    /* On a short prompt the stronger role match can win despite the small
+     * slow penalty. */
+    const auto short_prompt = portfolio.rank("research", 500, "cyber_llama",
+                                             candidates, {}, 0.0);
+    CHECK(top_model(short_prompt) == "slow");
+    CHECK(!short_prompt.empty() &&
+          short_prompt.front().reason.find("slow=-2.50") != std::string::npos);
+    /* On a large prompt the slow workload guard dominates and the fast model
+     * is selected instead. */
+    const auto long_prompt = portfolio.rank("research", 5000, "cyber_llama",
+                                            candidates, {}, 0.0);
+    CHECK(top_model(long_prompt) == "normal");
+    for (const ModelRank& r : long_prompt) {
+        if (r.model == "slow") {
+            CHECK(r.reason.find("slow=-25.00") != std::string::npos);
+        }
+    }
+}
+
 void test_determinism() {
     const fs::path dir = scratch_dir();
     const std::string catalog_path = write_file(dir, "det.tsv", kRolesCatalog);
@@ -405,6 +434,7 @@ int main() {
     test_missing_catalog_typed_and_unloaded();
     test_observations_flip_winner();
     test_exploration_lifts_untried();
+    test_slow_role_workload_guard();
     test_determinism();
     test_router_integration(noon);
 

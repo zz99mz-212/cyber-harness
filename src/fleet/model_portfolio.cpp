@@ -40,6 +40,7 @@ std::string fmt_signed(double v) {
 struct RoleScore {
     double      score = 0.0;
     std::string label;
+    bool        slow  = false;
 };
 
 RoleScore score_roles(const std::vector<std::string>& raw_roles,
@@ -68,6 +69,7 @@ RoleScore score_roles(const std::vector<std::string>& raw_roles,
         if (tok == "deep") has_deep = true;
         if (tok == "architecture") has_arch = true;
         if (tok == "long-context") has_long_context = true;
+        if (tok == "slow") out.slow = true;
         if (task_role == "code" && tok == "repair") has_alias = true;
         if (task_role == "reason" && tok == "deep") has_alias = true;
         if (task_role == "research" && tok == "architecture") has_alias = true;
@@ -215,6 +217,10 @@ std::vector<ModelRank> ModelPortfolio::rank(
         const double rank_part =
             std::clamp(0.08 * static_cast<double>(entry->rank), 0.0, 8.0);
         const RoleScore role_part = score_roles(entry->roles, role, context_tokens);
+        const double slow_penalty =
+            role_part.slow
+                ? std::min(40.0, 0.005 * static_cast<double>(context_tokens))
+                : 0.0;
 
         double headroom = 0.0;
         if (entry->context_tokens > 0 && context_tokens < entry->context_tokens) {
@@ -260,13 +266,15 @@ std::vector<ModelRank> ModelPortfolio::rank(
         const double explore_part =
             explore * std::sqrt(std::log(total_pulls + 2.0) / (eff_pulls + 1.0));
 
-        r.score = rank_part + role_part.score + headroom + obs_part + explore_part;
+        r.score = rank_part + role_part.score + headroom + obs_part + explore_part -
+                  slow_penalty;
         r.reason = "catalog_rank=" + std::to_string(entry->rank) + "(" +
                    fmt_signed(rank_part) + ") roles=" + role_part.label +
                    " ctx_headroom=" + fmt_signed(headroom) + " " + obs_label +
                    " latency=" + fmt2(latency_part) + "ms(" +
                    fmt_signed(-latency_part) + ") explore=" +
-                   fmt_signed(explore_part);
+                   fmt_signed(explore_part) +
+                   (role_part.slow ? " slow=" + fmt_signed(-slow_penalty) : "");
         out.push_back(std::move(r));
     }
 

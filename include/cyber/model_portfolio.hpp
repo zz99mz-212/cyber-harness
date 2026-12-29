@@ -40,6 +40,10 @@
  *   reason deep          +8 when task role is reason and roles contain "deep"
  *   research architecture +8 when task role is research and roles contain
  *                        "architecture"
+ *   slow workload guard  -min(40.0, 0.005 * context_tokens) when roles contain
+ *                        "slow" (partial-offload / looped models that are
+ *                        useful for short prompts but too slow for long ones);
+ *                        the reason carries slow=...
  *   observations (>0)    +18 * clamp(success_rate, 0, 1)
  *                        -min(6.0, latency_ms / 1000.0)  bounded latency cost
  *   observations (==0)   +5 exploration prior
