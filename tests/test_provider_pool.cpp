@@ -2148,6 +2148,21 @@ void test_sparse_cloud_guard(const fs::path& dir) {
         CHECK(results[0].attempt_log.find("opencode-go") == std::string::npos);
     }
 
+    /* A non-strict provider fan-out pin (research proposer) must not bypass
+     * the sparse guard and call cloud while a local model fits. */
+    {
+        PoolDispatch pinned = make_dispatch("sparse_pinned", "chat", 1000);
+        pinned.preferred_provider = "opencode-go";
+        Tracker      pin_tracker;
+        ProviderPool pin_pool(rig.registry, rig.router,
+                              limits_with({{"cyber_llama", 2}, {"opencode-go", 1}}, 1),
+                              &rig.tunables);
+        const auto pinned_results = pin_pool.dispatch_all({pinned}, make_executor(pin_tracker));
+        CHECK(pinned_results.size() == 1);
+        CHECK(!pinned_results[0].ok);
+        CHECK(pin_tracker.calls_of("opencode-go") == 0);
+    }
+
     /* Explicit strict cloud escalation still reaches OpenCode Go. */
     PoolDispatch strict = make_dispatch("sparse2", "chat", 1000);
     strict.preferred_model        = "go-primary";

@@ -944,6 +944,34 @@ std::vector<PoolResult> ProviderPool::dispatch_all(const std::vector<PoolDispatc
                           spec.model_ids.empty() ? std::string{} : spec.model_ids.front(), 0.0,
                           dispatch.context_tokens);
         }
+        /* Sparse-cloud campaigns (CYBER_CLOUD_ESCALATION_ONLY=1): when a
+         * local model fits, normal dispatches never fail over to cloud on a
+         * local validation/rejection or a provider fan-out pin. Cloud remains
+         * reachable for explicit strict escalation or when no local model fits
+         * the context. */
+        {
+            const char* sparse_env = std::getenv("CYBER_CLOUD_ESCALATION_ONLY");
+            const bool sparse_cloud =
+                sparse_env != nullptr &&
+                (std::string(sparse_env) == "1" || std::string(sparse_env) == "true" ||
+                 std::string(sparse_env) == "on" || std::string(sparse_env) == "yes");
+            if (sparse_cloud && !dispatch.strict_preferred_model) {
+                const bool has_local_fit =
+                    std::any_of(entry.choices.begin(), entry.choices.end(),
+                                [&](const Choice& c) {
+                                    return provider_is_local_route(specs, c.provider);
+                                });
+                if (has_local_fit) {
+                    entry.choices.erase(
+                        std::remove_if(entry.choices.begin(), entry.choices.end(),
+                                       [&](const Choice& c) {
+                                           return !provider_is_local_route(specs, c.provider);
+                                       }),
+                        entry.choices.end());
+                }
+            }
+        }
+
         /* Explicit provider pin (fan-out producers such as the proposer): keep
          * only the pinned provider's choices so the primary provider is not
          * called once per sweep slot. Empty keeps ranked routing byte-identical. */
@@ -1042,33 +1070,6 @@ std::vector<PoolResult> ProviderPool::dispatch_all(const std::vector<PoolDispatc
                                       cyber::control::DegradationRung::Rung2_LocalAirGapped;
                            }),
             entry.choices.end());
-
-        /* Sparse-cloud campaigns (CYBER_CLOUD_ESCALATION_ONLY=1): when a
-         * local model fits, normal dispatches never fail over to cloud on a
-         * local validation/rejection. Cloud remains reachable for explicit
-         * strict escalation or when no local model fits the context. */
-        {
-            const char* sparse_env = std::getenv("CYBER_CLOUD_ESCALATION_ONLY");
-            const bool sparse_cloud =
-                sparse_env != nullptr &&
-                (std::string(sparse_env) == "1" || std::string(sparse_env) == "true" ||
-                 std::string(sparse_env) == "on" || std::string(sparse_env) == "yes");
-            if (sparse_cloud && !dispatch.strict_preferred_model) {
-                const bool has_local_fit =
-                    std::any_of(entry.choices.begin(), entry.choices.end(),
-                                [&](const Choice& c) {
-                                    return provider_is_local_route(specs, c.provider);
-                                });
-                if (has_local_fit) {
-                    entry.choices.erase(
-                        std::remove_if(entry.choices.begin(), entry.choices.end(),
-                                       [&](const Choice& c) {
-                                           return !provider_is_local_route(specs, c.provider);
-                                       }),
-                        entry.choices.end());
-                }
-            }
-        }
 
         /* Sleep zone: a local-GPU slot is not eligible at 21:00-09:00 while
          * every cloud slot stays eligible. */
