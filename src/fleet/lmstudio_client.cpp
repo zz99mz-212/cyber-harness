@@ -1826,8 +1826,32 @@ std::optional<double> read_hwmon_gpu_temp_c(const std::string& sysfs_drm_root) {
     std::error_code ec;
     if (!fs::exists(sysfs_drm_root, ec)) return std::nullopt;
 
-    double max_temp_c = -1000.0;
-    bool found = false;
+    /* AMDGPU exposes labelled edge/junction/mem sensors. The control thermal
+     * ceiling is a GPU edge ceiling: taking the max across all sensors would
+     * always read the hotter junction (often 20+ C above edge) and hold every
+     * phase gate as TEMP_CEILING even while the edge is cool. Prefer the
+     * labelled edge sensor; fall back to the previous max only when no edge
+     * label exists (e.g. unlabelled test or non-AMD hwmon). */
+    double edge_temp_c = -1000.0;
+    double any_temp_c  = -1000.0;
+    bool found_edge = false;
+    bool found_any  = false;
+    const auto read_number = [](const fs::path& path, double* out) {
+        std::ifstream ifs(path);
+        long milli_c = 0;
+        if (!(ifs >> milli_c)) return false;
+        *out = static_cast<double>(milli_c) / 1000.0;
+        return true;
+    };
+    const auto read_label = [](const fs::path& path) {
+        std::ifstream ifs(path);
+        std::string label;
+        if (!(ifs >> label)) return std::string();
+        for (char& c : label) {
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        }
+        return label;
+    };
     for (const auto& card : fs::directory_iterator(sysfs_drm_root, ec)) {
         std::string cname = card.path().filename().string();
         if (cname.rfind("card", 0) != 0) continue;
@@ -1838,22 +1862,26 @@ std::optional<double> read_hwmon_gpu_temp_c(const std::string& sysfs_drm_root) {
             if (hname.rfind("hwmon", 0) != 0) continue;
             for (const auto& f : fs::directory_iterator(hw.path(), ec)) {
                 std::string fname = f.path().filename().string();
-                if (fname.rfind("temp", 0) == 0 && fname.ends_with("_input")) {
-                    std::ifstream ifs(f.path());
-                    long milli_c = 0;
-                    if (ifs >> milli_c) {
-                        double c = static_cast<double>(milli_c) / 1000.0;
-                        if (!found || c > max_temp_c) {
-                            max_temp_c = c;
-                            found = true;
-                        }
-                    }
+                if (fname.rfind("temp", 0) != 0 || !fname.ends_with("_input")) continue;
+                double c = 0.0;
+                if (!read_number(f.path(), &c)) continue;
+                if (!found_any || c > any_temp_c) {
+                    any_temp_c = c;
+                    found_any = true;
+                }
+                const fs::path label_path =
+                    f.path().parent_path() /
+                    (fname.substr(0, fname.size() - std::string("_input").size()) + "_label");
+                if (read_label(label_path) == "edge" && (!found_edge || c > edge_temp_c)) {
+                    edge_temp_c = c;
+                    found_edge = true;
                 }
             }
         }
     }
-    if (!found) return std::nullopt;
-    return max_temp_c;
+    if (found_edge) return edge_temp_c;
+    if (!found_any) return std::nullopt;
+    return any_temp_c;
 }
 
 int current_local_hour_24() noexcept {

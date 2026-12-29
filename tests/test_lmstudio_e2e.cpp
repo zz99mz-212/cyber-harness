@@ -959,6 +959,22 @@ bool test_11_ensure_resident_and_hardware_readers(MockLmStudioServer& srv) {
     int hr = cyber::fleet::current_local_hour_24();
     EXPECT_TRUE(vram.has_value() && *vram > 2047.0 && *vram < 2049.0, "read_sysfs_vram_mib parsed 2048 MiB");
     EXPECT_TRUE(temp.has_value() && *temp > 63.4 && *temp < 63.6, "read_hwmon_gpu_temp_c parsed 63.5 C");
+    /* Labelled AMDGPU sensors: the control ceiling is an edge ceiling, not
+     * the junction sensor (which runs ~20 C hotter under load). */
+    fs::path fake_edge = fs::path("build") / "tmp_lms_check" / "fake_sys_edge";
+    fs::create_directories(fake_edge / "card1/device/hwmon/hwmon5");
+    {
+        std::ofstream(fake_edge / "card1/device/hwmon/hwmon5/temp1_label") << "edge\n";
+        std::ofstream(fake_edge / "card1/device/hwmon/hwmon5/temp1_input") << 70000;
+        std::ofstream(fake_edge / "card1/device/hwmon/hwmon5/temp2_label") << "junction\n";
+        std::ofstream(fake_edge / "card1/device/hwmon/hwmon5/temp2_input") << 93000;
+        std::ofstream(fake_edge / "card1/device/hwmon/hwmon5/temp3_label") << "mem\n";
+        std::ofstream(fake_edge / "card1/device/hwmon/hwmon5/temp3_input") << 64000;
+    }
+    const auto edge_temp = cyber::fleet::read_hwmon_gpu_temp_c(fake_edge.string());
+    EXPECT_TRUE(edge_temp.has_value() && *edge_temp > 69.9 && *edge_temp < 70.1,
+                "read_hwmon_gpu_temp_c prefers labelled edge sensor (70 C) over junction (93 C)");
+    fs::remove_all(fake_edge, ec);
     EXPECT_TRUE(hr >= 0 && hr <= 23, "current_local_hour_24 returned valid hour [0..23]");
 
     // Synthetic /proc/<pid>/cmdline check
