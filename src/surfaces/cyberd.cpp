@@ -746,7 +746,7 @@ PooledReply dispatch_model_call(cyber::fleet::ProviderPool* pool,
                                 const std::string& fallback_model,
                                 const std::string& json_schema_grammar = {},
                                 const cyber::fleet::ForagePlan* forage_plan = nullptr,
-                                int max_tokens = 0) {
+                                int max_tokens = 2048) {
     /* U17 transport gate. ProviderPool::dispatch_all() enforces the rung too,
      * but this function has a no-pool path that calls the provider transport
      * directly: gate it here so no path reaches a model outside the rung. */

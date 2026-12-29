@@ -3533,6 +3533,11 @@ invent::IdeationProposer make_pool_proposer(ProviderPool& pool,
             dispatch.prompt_sha     = prompt_sha;
             dispatch.context_tokens = context_tokens;
             dispatch.json_schema_grammar = grammar;
+            /* Bounded research output. Without an explicit cap the transport
+             * derives the 18k-token window share and a local 9B model can
+             * spend minutes rambling past the JSON answer; 4k tokens is ample
+             * for the bounded idea list and keeps each research round short. */
+            dispatch.max_tokens     = 4096;
             dispatches.push_back(std::move(dispatch));
         }
         if (dispatches.empty()) {
