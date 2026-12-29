@@ -169,6 +169,12 @@ struct PoolDispatch {
      * put on the wire. Empty keeps the provider's declared default. */
     std::string reasoning_effort;
 
+    /* Optional caller-requested completion token ceiling. 0 means the
+     * transport derives its governed bound from the model window; a positive
+     * value is honored (clamped by the provider client to its effective
+     * bound) so a synthesis/repair turn cannot ramble to the whole window. */
+    int         max_tokens = 0;
+
     /* Speculative decoding for this dispatch (Plan 30 REQ-30-50). Default
      * OFF: the dispatch follows the legacy target-only path. */
     SpeculativeConfig speculative;
@@ -201,6 +207,7 @@ void apply_dispatch_request(const PoolDispatch& dispatch, Call& call) {
     call.tools                = dispatch.tools;
     call.response_schema_json = dispatch.response_schema_json;
     call.reasoning_effort     = dispatch.reasoning_effort;
+    call.max_tokens           = dispatch.max_tokens;
     /* Plan 36 privacy propagation: the structural data class and a strict
      * retention request must reach the transport egress gate, not only the
      * router. privacy_strict is a hard-gate request, so it also demands

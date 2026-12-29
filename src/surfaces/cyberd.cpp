@@ -677,6 +677,7 @@ struct PooledReply {
     std::string provider;
     std::string model;
     std::string content;
+    std::string reasoning;
     std::string reason;
     std::string attempt_log;
     std::size_t attempts   = 0;
@@ -744,7 +745,8 @@ PooledReply dispatch_model_call(cyber::fleet::ProviderPool* pool,
                                 uint64_t context_tokens, const ReplyValidator& validate,
                                 const std::string& fallback_model,
                                 const std::string& json_schema_grammar = {},
-                                const cyber::fleet::ForagePlan* forage_plan = nullptr) {
+                                const cyber::fleet::ForagePlan* forage_plan = nullptr,
+                                int max_tokens = 0) {
     /* U17 transport gate. ProviderPool::dispatch_all() enforces the rung too,
      * but this function has a no-pool path that calls the provider transport
      * directly: gate it here so no path reaches a model outside the rung. */
@@ -783,6 +785,7 @@ PooledReply dispatch_model_call(cyber::fleet::ProviderPool* pool,
     dispatch.prompt_sha     = prompt_sha;
     dispatch.context_tokens = context_tokens;
     dispatch.json_schema_grammar = json_schema_grammar;
+    dispatch.max_tokens = max_tokens;
     /* Explicit operator/affinity model: the pool still owns ranking and every
      * privacy/ZDR/context gate; it only prefers this model when it survives
      * those gates as a feasible choice. */
@@ -790,6 +793,7 @@ PooledReply dispatch_model_call(cyber::fleet::ProviderPool* pool,
 
     std::mutex  capture_mutex;
     std::string captured_content;
+    std::string captured_reasoning;
     std::string captured_provider;
     std::string captured_model;
 
@@ -832,7 +836,12 @@ PooledReply dispatch_model_call(cyber::fleet::ProviderPool* pool,
             result.finish_kind   = reply.finish_kind;
             result.usage         = reply.usage;
             if (reply.ok && validate) {
-                const std::string rejection = validate(reply.content);
+                /* A reasoning model can put a fenced answer only in its
+                 * reasoning channel; validate whichever channel carried the
+                 * candidate instead of rejecting a recoverable answer. */
+                const std::string& validation_text =
+                    reply.content.empty() ? reply.reasoning : reply.content;
+                const std::string rejection = validate(validation_text);
                 if (!rejection.empty()) {
                     result.ok     = false;
                     result.reason = rejection;
@@ -841,11 +850,14 @@ PooledReply dispatch_model_call(cyber::fleet::ProviderPool* pool,
             /* 0 lets the pool measure the real elapsed time. */
             result.elapsed_ms = reply.elapsed_ms;
             if (result.ok) {
-                result.output_sha = cyber::core::sha256_hex(reply.content);
+                const std::string& answer =
+                    reply.content.empty() ? reply.reasoning : reply.content;
+                result.output_sha = cyber::core::sha256_hex(answer);
                 std::lock_guard<std::mutex> lock(capture_mutex);
-                captured_content  = reply.content;
-                captured_provider = provider;
-                captured_model    = model;
+                captured_content   = reply.content;
+                captured_reasoning = reply.reasoning;
+                captured_provider  = provider;
+                captured_model     = model;
             }
             return result;
         });
@@ -868,7 +880,8 @@ PooledReply dispatch_model_call(cyber::fleet::ProviderPool* pool,
     out.usage         = result.usage;
     {
         std::lock_guard<std::mutex> lock(capture_mutex);
-        out.content = captured_content;
+        out.content = captured_content.empty() ? captured_reasoning : captured_content;
+        out.reasoning = captured_reasoning;
         if (!captured_provider.empty()) out.provider = captured_provider;
         if (!captured_model.empty()) out.model = captured_model;
     }
@@ -884,6 +897,7 @@ using PooledSampler = std::function<cyber::fleet::SubqChatResult(
 cyber::fleet::SubqChatResult as_subq_result(const PooledReply& reply) {
     cyber::fleet::SubqChatResult result;
     result.content       = reply.content;
+    result.reasoning     = reply.reasoning;
     result.model         = reply.model;
     result.finish_reason = reply.finish_reason;
     result.finish_kind   = reply.finish_kind;
@@ -916,14 +930,14 @@ PooledSampler make_pooled_sampler(cyber::fleet::ProviderPool* pool,
             validate = std::move(validate), last_provider,
             json_schema_grammar = std::move(json_schema_grammar)](
                const std::vector<cyber::fleet::SubqMessage>& messages,
-               const cyber::fleet::SubqChatOptions&) -> cyber::fleet::SubqChatResult {
+               const cyber::fleet::SubqChatOptions& opts) -> cyber::fleet::SubqChatResult {
         uint64_t context_tokens = 0;
         for (const cyber::fleet::SubqMessage& message : messages) {
             context_tokens += (static_cast<uint64_t>(message.content.size()) + 3) / 4;
         }
-        const PooledReply reply = dispatch_model_call(pool, registry, task_class, messages,
-                                                     context_tokens, validate, fallback_model,
-                                                     json_schema_grammar);
+        const PooledReply reply = dispatch_model_call(
+            pool, registry, task_class, messages, context_tokens, validate,
+            fallback_model, json_schema_grammar, nullptr, opts.max_tokens);
         if (last_provider != nullptr) *last_provider = reply.provider;
         return as_subq_result(reply);
     };
@@ -1661,8 +1675,8 @@ inline std::string attempt_diagnosis(int attempt, std::string_view finish_reason
 constexpr int kMaxAttempts = 3;
 /* Task needs, not provider ceilings: derive_token_budget() clamps them to the
  * selected model's own limits. */
-constexpr int kSynthesisTaskNeedTokens   = 32768;
-constexpr int kLengthRetryTaskNeedTokens = 65536;
+constexpr int kSynthesisTaskNeedTokens   = 4096;
+constexpr int kLengthRetryTaskNeedTokens = 32768;
 /* CW_TOKEN_CAP_BAN: never send an artificially tiny max_tokens. */
 constexpr int kMinOutputTokens           = 1024;
 
@@ -3632,7 +3646,8 @@ int run_pipeline_cycle_once(const PipelineCycleOptions& opt, const char* argv0,
                        << "- No placeholder types or values: no TODO, no `...`, no undefined "
                           "identifiers, no invented APIs.\n"
                        << "- Output ONLY one ```cpp fenced block containing replacement "
-                          "statements for the function body: no signature and no outer braces.\n";
+                          "statements for the function body: no signature, no outer braces, "
+                          "and never `#include`, `#pragma once`, or `namespace` wrappers.\n";
                 if (!goal_statement.empty()) {
                     const size_t goal_cap = std::min<std::size_t>(
                         1024, synth_caps.brief > 0 ? synth_caps.brief : 1024);
@@ -3998,7 +4013,8 @@ int run_pipeline_cycle_once(const PipelineCycleOptions& opt, const char* argv0,
                    << "- No placeholder types or values: no TODO, no `...`, no undefined "
                       "identifiers, no invented APIs.\n"
                    << "- Output ONLY one ```cpp fenced block containing corrected replacement "
-                      "statements for the function body: no signature and no outer braces.\n";
+                      "statements for the function body: no signature, no outer braces, "
+                      "and never `#include`, `#pragma once`, or `namespace` wrappers.\n";
             if (!goal_statement.empty()) {
                 const size_t goal_cap = std::min<std::size_t>(
                     1024, repair_caps.brief > 0 ? repair_caps.brief : 1024);
@@ -4121,7 +4137,9 @@ int run_pipeline_cycle_once(const PipelineCycleOptions& opt, const char* argv0,
             const auto r = sampler(msgs, opts);
             if (r.status != cyber::fleet::SubqStatus::OK) {
                 std::cerr << "cyberd: subq repair failed: "
-                          << cyber::fleet::subq_status_name(r.status) << "\n";
+                          << cyber::fleet::subq_status_name(r.status);
+                if (!r.error_message.empty()) std::cerr << ":" << r.error_message;
+                std::cerr << "\n";
                 return std::vector<cyber::pipeline::SynthesisCandidateInput>{};
             }
             /* Same recovery policy as synthesis: content fence -> reasoning

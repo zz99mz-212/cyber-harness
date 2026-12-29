@@ -125,6 +125,10 @@ struct LlmCall {
      * set; otherwise the call is refused with a typed reason. */
     std::string              reasoning_effort;
 
+    /* Optional caller-requested completion token ceiling (0 = transport
+     * governed). Forwarded to the provider wire; never invents a value. */
+    int                      max_tokens = 0;
+
     /* Declared tools for dialects with a native structured tool channel:
      * Anthropic `tools:[{name,input_schema}]` and Gemini
      * `tools:[{functionDeclarations}]`. Empty - the default - means the tools

@@ -1901,6 +1901,7 @@ LlmReply call_openai_bearer(const LlmCall& call, const GrammarPlan& grammar,
      * omits it entirely instead of forcing "high" onto a model that may
      * reject it. */
     options.reasoning_effort = effort;
+    if (call.max_tokens > 0) options.max_tokens = call.max_tokens;
 
     const uint64_t seed = seed_from(call.spec.base_url + "\x1f" + call.model);
 
@@ -1942,14 +1943,16 @@ LlmReply call_openai_bearer(const LlmCall& call, const GrammarPlan& grammar,
             reply.content.clear();
             return reply;
         }
-        if (result.content.empty()) {
+        if (result.content.empty() && result.reasoning.empty()) {
             reply.reason = "NODATA:empty-response";
             return reply;
         }
-        if (const std::string rejection = grammar_rejection(grammar, result.content);
-            !rejection.empty()) {
-            reply.reason = rejection;
-            return reply;
+        if (!result.content.empty()) {
+            if (const std::string rejection = grammar_rejection(grammar, result.content);
+                !rejection.empty()) {
+                reply.reason = rejection;
+                return reply;
+            }
         }
         reply.ok        = true;
         reply.content   = result.content;
@@ -1989,17 +1992,19 @@ LlmReply call_openai_bearer(const LlmCall& call, const GrammarPlan& grammar,
         }
         return reply;
     }
-    if (result.content.empty()) {
+    if (result.content.empty() && result.reasoning.empty()) {
         reply.reason = "NODATA:empty-response";
         return reply;
     }
     /* No grammar field exists on this transport: validate the decoded text
      * against the grammar and reject a non-derivation (retryable model
      * failure), never accept it silently. */
-    if (const std::string rejection = grammar_rejection(grammar, result.content);
-        !rejection.empty()) {
-        reply.reason = rejection;
-        return reply;
+    if (!result.content.empty()) {
+        if (const std::string rejection = grammar_rejection(grammar, result.content);
+            !rejection.empty()) {
+            reply.reason = rejection;
+            return reply;
+        }
     }
     reply.ok        = true;
     reply.content   = result.content;

@@ -26552,6 +26552,7 @@ include/cyber/provider_pool.hpp	var	cyber::fleet::PoolDispatch::hop_count	uint32
 include/cyber/provider_pool.hpp	var	cyber::fleet::PoolDispatch::id	std::string
 include/cyber/provider_pool.hpp	var	cyber::fleet::PoolDispatch::is_interactive	bool
 include/cyber/provider_pool.hpp	var	cyber::fleet::PoolDispatch::json_schema_grammar	std::string
+include/cyber/provider_pool.hpp	var	cyber::fleet::PoolDispatch::max_tokens	int
 include/cyber/provider_pool.hpp	var	cyber::fleet::PoolDispatch::needs_tools	bool
 include/cyber/provider_pool.hpp	var	cyber::fleet::PoolDispatch::preferred_model	std::string
 include/cyber/provider_pool.hpp	var	cyber::fleet::PoolDispatch::prev_verifier_passed	bool
@@ -26980,6 +26981,7 @@ include/cyber/provider_transport.hpp	var	cyber::fleet::LlmCall::context_tokens	u
 include/cyber/provider_transport.hpp	var	cyber::fleet::LlmCall::data_class	std::string
 include/cyber/provider_transport.hpp	var	cyber::fleet::LlmCall::forage	ForagePlan
 include/cyber/provider_transport.hpp	var	cyber::fleet::LlmCall::json_schema_grammar	std::string
+include/cyber/provider_transport.hpp	var	cyber::fleet::LlmCall::max_tokens	int
 include/cyber/provider_transport.hpp	var	cyber::fleet::LlmCall::messages	std::vector<SubqMessage>
 include/cyber/provider_transport.hpp	var	cyber::fleet::LlmCall::model	std::string
 include/cyber/provider_transport.hpp	var	cyber::fleet::LlmCall::needs_tools	bool
