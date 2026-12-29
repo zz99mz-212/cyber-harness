@@ -8,7 +8,7 @@
 # stays primary (provider cyber_llama on the loopback router; models_max=1
 # loads the requested preset on demand).
 #
-# roles is the task-class affinity vocabulary for the dynamic model portfolio
+# roles is the task class affinity vocabulary for the dynamic model portfolio
 # (code, repair, reason, research, architecture, deep, long-context, classify,
 # fast, draft, general); ModelRouter ranks every fitting model by role match,
 # observed success/latency and exploration instead of locking onto one model.
