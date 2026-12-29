@@ -5899,6 +5899,8 @@ int main(int argc, char** argv) {
      * engineering work is dispatched. */
     bool        research_phase = true;
     uint64_t    research_max_sources = 0;
+    uint64_t    research_max_ideation = 0; /* 0 = unbounded default */
+    uint64_t    mag_flow_max_files = 0;     /* 0 = all source files */
     std::vector<std::string> research_extra_paths;
     std::string plans_dir_path;
     bool allow_unsealed      = false;
@@ -6020,6 +6022,10 @@ int main(int argc, char** argv) {
             research_phase = false;
         } else if (arg == "--research-max-sources" && i + 1 < argc) {
             research_max_sources = std::stoull(argv[++i]);
+        } else if (arg == "--research-max-ideation" && i + 1 < argc) {
+            research_max_ideation = std::stoull(argv[++i]);
+        } else if (arg == "--mag-flow-max-files" && i + 1 < argc) {
+            mag_flow_max_files = std::stoull(argv[++i]);
         } else if (arg == "--research-extra-db" && i + 1 < argc) {
             research_extra_paths.push_back(argv[++i]);
         } else if (arg == "--project" && i + 1 < argc) {
@@ -6691,6 +6697,9 @@ int main(int argc, char** argv) {
         ropts.workspace_db = workspace_db_path;
         ropts.extra_agent_paths = research_extra_paths;
         ropts.max_sources = static_cast<std::size_t>(research_max_sources);
+        ropts.max_ideation_candidates =
+            static_cast<std::size_t>(research_max_ideation);
+        ropts.max_mag_symbols = static_cast<std::size_t>(workspace_max_symbols);
         /* Workspace plans are EVIDENCE for the architecture, rights-gated by
          * the corpus scanner; the proposed rows stay harness-scoped. */
         ropts.corpus_dir = meta_corpus_dir;
@@ -6881,6 +6890,12 @@ int main(int argc, char** argv) {
                     const std::string lang = lit != n->attrs.end() ? lit->second : std::string{};
                     if (!is_source(lang, it->second)) continue;
                     rel_files.push_back(it->second);
+                }
+                if (mag_flow_max_files != 0 && rel_files.size() > mag_flow_max_files) {
+                    std::sort(rel_files.begin(), rel_files.end());
+                    rel_files.resize(static_cast<std::size_t>(mag_flow_max_files));
+                    std::cout << "mag_flow_capped files=" << rel_files.size()
+                              << " cap=" << mag_flow_max_files << "\n";
                 }
                 if (!rel_files.empty()) {
                     cyber::arch::FlowStats fst;

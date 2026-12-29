@@ -551,6 +551,8 @@ all of its durable context and orchestration surfaces:
 --universal-memory-db <universal_memory.db> # recalled solved units
 --conductor-dag --conductor-state-db <conductor.db>
 --conductor-max-parallel 4 --engineering-workers 4
+--workspace-max-symbols 12000 --mag-flow-max-files 2500
+--research-max-ideation 12000               # explicit bounded ideation per run
 --meta-brief <mission_frontier.md>          # north-star direction + constraints
 --meta-corpus <prompt_memory>               # ideation corpus
 --meta-goals <goals_*.tsv>                  # seeded goal contracts
@@ -581,6 +583,11 @@ all of its durable context and orchestration surfaces:
   the sibling component marker. The Conductor can schedule the sibling
   components as parallel DAG nodes in one release wave, and each component
   keeps its own P0-P6 receipts and sealing boundary.
+- **Research bounds:** `max_ideation_candidates` defaults to unbounded
+  (`0`, the Plan 30 cut-wire against static caps); campaign launchers set an
+  explicit bound for wall-clock safety. `R7` summarizes critique rejections by
+  reason count so a large ideation candidate set cannot overflow the DAG
+  node output and starve `R8`/`R9`; all candidates remain on disk.
 - **Verification:** a live campaign log shows `session_bus ... status=ready`,
   `universal_memory ... status=ready`, `planning_context ... session_bus=...
   universal_memory=... workspace=...`, `conductor_dag enabled=1 ...

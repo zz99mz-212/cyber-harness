@@ -2322,7 +2322,7 @@ NodeOutcome node_r7(Session& s) {
         o.add("NODATA:candidate-artifact");
     }
     std::vector<invent::Candidate> kept;
-    std::string rejections;
+    std::map<std::string, std::size_t> rejection_counts;
     bool        cancelled = false;
     for (invent::Candidate& c : in) {
         if (cancel_requested(s)) { cancelled = true; break; }
@@ -2350,16 +2350,24 @@ NodeOutcome node_r7(Session& s) {
         if (reasons.empty()) {
             kept.push_back(std::move(c));
         } else {
-            for (const std::string& reason : reasons) {
-                append_reason(rejections, reason + ":" + c.id);
-            }
+            /* Count rejections by reason; the unbounded per-candidate list
+             * would overflow the DAG node output and starve R8/R9 on large
+             * ideation runs. The full candidate set stays on disk. */
+            for (const std::string& reason : reasons) ++rejection_counts[reason];
         }
     }
     write_file(s.node_path("R7_AdversarialCritique", ".candidates"), encode_candidates(kept));
     o.set("critiqued", in.size());
     o.set("kept", kept.size());
     o.set("rejected", in.size() - kept.size());
-    if (!rejections.empty()) o.add(rejections);
+    if (!rejection_counts.empty()) {
+        std::ostringstream summary;
+        summary << "NODATA:critique-rejected";
+        for (const auto& [reason, count] : rejection_counts) {
+            summary << ":" << reason << "=" << count;
+        }
+        o.add(summary.str());
+    }
     if (cancelled) {
         o.set("critiqued_completed", kept.size());
         mark_cancelled(o, "R7_AdversarialCritique");
