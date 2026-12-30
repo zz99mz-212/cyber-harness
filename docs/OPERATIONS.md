@@ -587,7 +587,13 @@ all of its durable context and orchestration surfaces:
   (`0`, the Plan 30 cut-wire against static caps); campaign launchers set an
   explicit bound for wall-clock safety. `R7` summarizes critique rejections by
   reason count so a large ideation candidate set cannot overflow the DAG
-  node output and starve `R8`/`R9`; all candidates remain on disk.
+  node output and starve `R8`/`R9`; all candidates remain on disk. Plan
+  signatures are tokenized once per ideation call (an inverted token index
+  replaces per-candidate re-tokenization), and decomposition scans seeds
+  through per-scale buckets, so a 19k-seed research MAG stays bounded.
+- **Live relinks:** `producer_sha256` hashes `/proc/self/exe`, so relinking
+  `build/cyberd` while a daemon is running does not poison later pipeline
+  cycles with `NODATA:producer-sha-unavailable`.
 - **Verification:** a live campaign log shows `session_bus ... status=ready`,
   `universal_memory ... status=ready`, `planning_context ... session_bus=...
   universal_memory=... workspace=...`, `conductor_dag enabled=1 ...

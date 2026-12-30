@@ -1170,6 +1170,18 @@ std::string sha256_of_file(const std::string& path) {
 }
 
 std::string self_exe_sha256() {
+    /* /proc/self/exe stays bound to the running image even after the build
+     * tree relinks the path. readlink() then yields "... (deleted)" and
+     * hashing that string fails, turning every later cycle's provenance into
+     * NODATA:producer-sha-unavailable; hash the live image directly instead. */
+    {
+        std::ifstream proc("/proc/self/exe", std::ios::binary);
+        if (proc) {
+            std::ostringstream oss;
+            oss << proc.rdbuf();
+            return cyber::core::sha256_hex(oss.str());
+        }
+    }
     const std::string exe = self_exe_path();
     return exe.empty() ? std::string{} : sha256_of_file(exe);
 }

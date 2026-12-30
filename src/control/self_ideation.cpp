@@ -5,11 +5,13 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iomanip>
 #include <map>
 #include <sstream>
 #include <string_view>
 #include <system_error>
+#include <unordered_map>
 #include <utility>
 
 #include "cyber/core.hpp"
@@ -183,6 +185,144 @@ double jaccard(const std::vector<std::string>& a, const std::vector<std::string>
     const std::size_t uni = a.size() + b.size() - inter;
     if (uni == 0) return 0.0;
     return static_cast<double>(inter) / static_cast<double>(uni);
+}
+
+/* Plan signatures are long (headings from multi-hundred-KB plans) and
+ * ideation measures every candidate against all of them. Tokenizing each
+ * signature per candidate made a 19k-seed run quadratic in corpus text; the
+ * prepared index tokenizes each signature once and posts its tokens. */
+struct PreparedSignatures {
+    std::vector<std::string> raw;
+    std::vector<std::vector<std::string>> tokens;
+    std::unordered_map<std::string, std::vector<std::size_t>> postings;
+    mutable std::unordered_map<std::string, std::vector<std::size_t>> scope_cache;
+    mutable std::unordered_map<std::string, bool> exists_cache;
+
+    explicit PreparedSignatures(const std::vector<std::string>& sigs) : raw(sigs) {
+        tokens.reserve(raw.size());
+        for (std::size_t i = 0; i < raw.size(); ++i) {
+            tokens.push_back(tokenize(raw[i]));
+            for (const std::string& tok : tokens.back()) postings[tok].push_back(i);
+        }
+    }
+
+    std::size_t size() const { return raw.size(); }
+
+    const std::vector<std::size_t>& all_indices() const {
+        auto it = scope_cache.find("all");
+        if (it != scope_cache.end()) return it->second;
+        std::vector<std::size_t> out(raw.size());
+        for (std::size_t i = 0; i < raw.size(); ++i) out[i] = i;
+        return scope_cache.emplace("all", std::move(out)).first->second;
+    }
+
+    const std::vector<std::size_t>& cached_scope(
+        const std::string& key,
+        const std::function<bool(const std::string&)>& match) const {
+        auto it = scope_cache.find(key);
+        if (it != scope_cache.end()) return it->second;
+        std::vector<std::size_t> out;
+        for (std::size_t i = 0; i < raw.size(); ++i) {
+            if (match(raw[i])) out.push_back(i);
+        }
+        return scope_cache.emplace(key, std::move(out)).first->second;
+    }
+
+    const std::vector<std::size_t>& scope_for(const Candidate& c) const {
+        if (is_macro_scale(c.scale)) return all_indices();
+        if (!c.plan.empty()) {
+            const std::string prefix = c.plan + "-";
+            const auto& m = cached_scope("p:" + c.plan, [&prefix](const std::string& sig) {
+                return sig.rfind(prefix, 0) == 0;
+            });
+            if (!m.empty()) return m;
+        }
+        if (!c.target_file.empty()) {
+            const std::string stem = fs::path(c.target_file).stem().string();
+            if (!stem.empty()) {
+                const auto& m = cached_scope("f:" + stem, [&stem](const std::string& sig) {
+                    return sig.find(stem) != std::string::npos;
+                });
+                if (!m.empty()) return m;
+            }
+        }
+        return all_indices();
+    }
+};
+
+bool path_exists_cached(const PreparedSignatures& prep, const std::string& path) {
+    auto it = prep.exists_cache.find(path);
+    if (it != prep.exists_cache.end()) return it->second;
+    std::error_code ec;
+    const bool exists = fs::exists(fs::path(path), ec) && !ec;
+    prep.exists_cache.emplace(path, exists);
+    return exists;
+}
+
+struct NearestSignature {
+    double jaccard = -1.0;
+    std::string text;
+};
+
+NearestSignature nearest_signature(const PreparedSignatures& prep,
+                                   const std::vector<std::string>& text,
+                                   const std::vector<std::size_t>* scope) {
+    NearestSignature out;
+    if (prep.raw.empty()) return out;
+    if (scope != nullptr && scope->empty()) return out;
+    const bool subset = scope != nullptr && scope->size() != prep.raw.size();
+    if (text.empty()) {
+        out.jaccard = 0.0;
+        out.text = subset ? prep.raw[(*scope)[0]] : prep.raw[0];
+        return out;
+    }
+    if (subset) {
+        for (const std::size_t idx : *scope) {
+            const double j = jaccard(text, prep.tokens[idx]);
+            if (j > out.jaccard) {
+                out.jaccard = j;
+                out.text = prep.raw[idx];
+            }
+        }
+        return out;
+    }
+    std::vector<std::uint32_t> counts(prep.raw.size(), 0);
+    std::vector<std::size_t> touched;
+    for (const std::string& tok : text) {
+        const auto it = prep.postings.find(tok);
+        if (it == prep.postings.end()) continue;
+        for (const std::size_t idx : it->second) {
+            if (counts[idx] == 0) touched.push_back(idx);
+            ++counts[idx];
+        }
+    }
+    if (touched.empty()) {
+        out.jaccard = 0.0;
+        out.text = prep.raw[0];
+        return out;
+    }
+    std::sort(touched.begin(), touched.end());
+    for (const std::size_t idx : touched) {
+        const double inter = static_cast<double>(counts[idx]);
+        const double uni = static_cast<double>(text.size() + prep.tokens[idx].size()) - inter;
+        const double j = uni > 0.0 ? inter / uni : 0.0;
+        if (j > out.jaccard) {
+            out.jaccard = j;
+            out.text = prep.raw[idx];
+        }
+    }
+    return out;
+}
+
+double novelty_measured_prepared(const std::string& text, const PreparedSignatures& prep,
+                                 const std::vector<std::size_t>& scope, bool* measured) {
+    *measured = !scope.empty();
+    if (scope.empty()) return 0.0;
+    const std::vector<std::string> tokens = tokenize(text);
+    if (tokens.empty()) return 0.0;
+    const NearestSignature nearest = nearest_signature(prep, tokens, &scope);
+    const double max_j = std::max(0.0, nearest.jaccard);
+    return round6(clamp01(1.0 - max_j));
 }
 
 std::string fmt6(double v) {
@@ -429,30 +569,6 @@ double novelty_measured(const std::string& text, const std::vector<std::string>&
     return round6(clamp01(1.0 - max_j));
 }
 
-// Granular novelty is measured against the owning plan section/file text, with
-// the global corpus as a documented fallback when no scoped signature exists.
-std::vector<std::string> scoped_signatures(const Candidate& c,
-                                           const std::vector<std::string>& all) {
-    if (is_macro_scale(c.scale)) return all;
-    std::vector<std::string> out;
-    if (!c.plan.empty()) {
-        const std::string prefix = c.plan + "-";
-        for (const std::string& sig : all) {
-            if (sig.rfind(prefix, 0) == 0) out.push_back(sig);
-        }
-    }
-    if (out.empty() && !c.target_file.empty()) {
-        const std::string stem = fs::path(c.target_file).stem().string();
-        if (!stem.empty()) {
-            for (const std::string& sig : all) {
-                if (sig.find(stem) != std::string::npos) out.push_back(sig);
-            }
-        }
-    }
-    if (out.empty()) out = all;
-    return out;
-}
-
 std::string target_area(const Candidate& c) {
     if (!c.target_file.empty()) {
         const fs::path p(c.target_file);
@@ -529,11 +645,10 @@ std::string seed_target_signature(const Seed& s) {
            (valid_line(s.target_line) ? s.target_line : std::string{}) + "|" + s.enclosing;
 }
 
-double feasibility_score(const Candidate& c) {
+double feasibility_score(const Candidate& c, const PreparedSignatures& prep) {
     double f = 0.0;
     if (!c.target_file.empty()) {
-        std::error_code ec;
-        const bool exists = fs::exists(fs::path(c.target_file), ec) && !ec;
+        const bool exists = path_exists_cached(prep, c.target_file);
         f += exists ? 0.45 : 0.15;
     }
     if (!c.target_symbol.empty()) f += 0.15;
@@ -562,8 +677,10 @@ double value_score(const std::vector<const Seed*>& parents) {
     return round6(clamp01(0.60 * weight_factor + 0.25 * evidence_factor + 0.15 * multi_factor));
 }
 
+void cross_critique_prepared(Candidate& candidate, const PreparedSignatures& prep);
+
 Candidate make_candidate(Operator op, const std::vector<const Seed*>& parents,
-                         const std::vector<std::string>& plan_signatures) {
+                         const PreparedSignatures& prep) {
     Candidate c;
     c.operator_name = operator_name(op);
     c.origin = "template_fallback";
@@ -586,16 +703,16 @@ Candidate make_candidate(Operator op, const std::vector<const Seed*>& parents,
     c.acceptance_test = acceptance_test_for(c, primary);
 
     bool measured = false;
-    const std::vector<std::string> scoped = scoped_signatures(c, plan_signatures);
-    c.novelty = novelty_measured(c.title + " " + c.thesis, scoped, &measured);
-    c.feasibility = feasibility_score(c);
+    const std::vector<std::size_t>& scope = prep.scope_for(c);
+    c.novelty = novelty_measured_prepared(c.title + " " + c.thesis, prep, scope, &measured);
+    c.feasibility = feasibility_score(c, prep);
     c.value = value_score(parents);
     c.score = round6(kNoveltyWeight * c.novelty + kValueWeight * c.value +
                      kFeasibilityWeight * c.feasibility);
     c.verdict = measured ? "CANDIDATE" : "NODATA:no-plan-corpus";
     c.id = make_id("IDEA-", c.operator_name + "|" + scale_name(c.scale) + "|" +
                                join(c.parent_seeds, ",") + "|" + c.title);
-    cross_critique(c, plan_signatures);
+    cross_critique_prepared(c, prep);
     return c;
 }
 
@@ -701,7 +818,7 @@ bool acceptance_is_vacuous(const Candidate& c) {
 // Convert one proposal through the same measurement path as a template
 // candidate. Returns false and sets `reason` when the proposal is rejected.
 bool make_proposed_candidate(const ProposedIdea& idea, const std::vector<Seed>& seeds,
-                             const std::vector<std::string>& plan_signatures,
+                             const PreparedSignatures& prep,
                              std::string& reason, Candidate& out) {
     Candidate c;
     c.operator_name = "PROPOSER";
@@ -760,16 +877,16 @@ bool make_proposed_candidate(const ProposedIdea& idea, const std::vector<Seed>& 
                          c.parent_seeds.end());
 
     bool measured = false;
-    const std::vector<std::string> scoped = scoped_signatures(c, plan_signatures);
-    c.novelty = novelty_measured(c.title + " " + c.thesis, scoped, &measured);
-    c.feasibility = feasibility_score(c);
+    const std::vector<std::size_t>& scope = prep.scope_for(c);
+    c.novelty = novelty_measured_prepared(c.title + " " + c.thesis, prep, scope, &measured);
+    c.feasibility = feasibility_score(c, prep);
     c.value = value_score(parents);
     c.score = round6(kNoveltyWeight * c.novelty + kValueWeight * c.value +
                      kFeasibilityWeight * c.feasibility);
     c.verdict = measured ? "CANDIDATE" : "NODATA:no-plan-corpus";
     c.id = make_id("IDEA-", c.operator_name + "|" + scale_name(c.scale) + "|" +
                                join(c.parent_seeds, ",") + "|" + c.title);
-    cross_critique(c, plan_signatures);
+    cross_critique_prepared(c, prep);
     if (c.verdict.rfind("NODATA:no-acceptance-test", 0) == 0 ||
         c.verdict.rfind("NODATA:test-unresolvable", 0) == 0) {
         reason = "NODATA:proposal:vacuous-acceptance";
@@ -819,11 +936,33 @@ bool in_scope(const Candidate& parent, const Seed& s) {
     return constrained ? scope : true;
 }
 
+struct SeedPool {
+    const std::vector<Seed>* seeds = nullptr;
+    std::vector<std::string> target_sigs;
+    std::vector<std::vector<const Seed*>> by_rank;
+
+    explicit SeedPool(const std::vector<Seed>& in) : seeds(&in) {
+        target_sigs.reserve(in.size());
+        by_rank.resize(static_cast<std::size_t>(Scale::Table) + 1);
+        for (const Seed& s : in) {
+            target_sigs.push_back(seed_target_signature(s));
+            const int rank = scale_rank(s.scale);
+            if (rank >= 0 && static_cast<std::size_t>(rank) < by_rank.size()) {
+                by_rank[static_cast<std::size_t>(rank)].push_back(&s);
+            }
+        }
+    }
+
+    const std::string& target_of(const Seed* s) const {
+        return target_sigs[static_cast<std::size_t>(s - seeds->data())];
+    }
+};
+
 // Recursively expand `node` with the nearest deeper in-scope seeds. Only the
 // nearest scale present is used, so the tree follows the ladder Section ->
 // File -> Class -> Function -> Symbol/Field (skipping absent scales).
-std::size_t decompose(Candidate& node, const std::vector<Seed>& pool,
-                      const std::vector<std::string>& sigs, std::size_t depth,
+std::size_t decompose(Candidate& node, const SeedPool& seed_pool,
+                      const PreparedSignatures& prep, std::size_t depth,
                       std::size_t& budget, std::vector<std::string>& ancestors) {
     node.decomposition = "LEAF";
     if (budget == 0 || depth >= kMaxTreeDepth) return 0;
@@ -835,22 +974,18 @@ std::size_t decompose(Candidate& node, const std::vector<Seed>& pool,
     }
 
     std::vector<const Seed*> picked;
-    int nearest = -1;
     const std::string node_target = candidate_target_signature(node);
-    for (const Seed& s : pool) {
-        const int rank = scale_rank(s.scale);
-        if (rank <= scale_rank(node.scale)) continue;
-        if (!in_scope(node, s)) continue;
-        const std::string target = seed_target_signature(s);
-        if (target == node_target) continue;
-        if (std::find(ancestors.begin(), ancestors.end(), target) != ancestors.end()) continue;
-        if (nearest == -1 || rank < nearest) {
-            nearest = rank;
-            picked.clear();
-            picked.push_back(&s);
-        } else if (rank == nearest) {
-            picked.push_back(&s);
+    const std::size_t start_rank = static_cast<std::size_t>(scale_rank(node.scale) + 1);
+    for (std::size_t rank = start_rank; rank < seed_pool.by_rank.size(); ++rank) {
+        for (const Seed* sp : seed_pool.by_rank[rank]) {
+            const Seed& s = *sp;
+            if (!in_scope(node, s)) continue;
+            const std::string& target = seed_pool.target_of(sp);
+            if (target == node_target) continue;
+            if (std::find(ancestors.begin(), ancestors.end(), target) != ancestors.end()) continue;
+            picked.push_back(sp);
         }
+        if (!picked.empty()) break;
     }
     if (picked.empty()) {
         node.decomposition = "NODATA:no-granular-seeds";
@@ -864,13 +999,13 @@ std::size_t decompose(Candidate& node, const std::vector<Seed>& pool,
     std::size_t made = 0;
     for (const Seed* s : picked) {
         if (made >= kMaxChildrenPerScale || budget == 0) break;
-        Candidate child = make_candidate(primary_operator(*s), {s}, sigs);
+        Candidate child = make_candidate(primary_operator(*s), {s}, prep);
         if (child.verdict != "CANDIDATE") continue;
-        const std::string target = seed_target_signature(*s);
+        const std::string& target = seed_pool.target_of(s);
         if (std::find(ancestors.begin(), ancestors.end(), target) != ancestors.end()) continue;
         --budget;
         ancestors.push_back(target);
-        decompose(child, pool, sigs, depth + 1, budget, ancestors);
+        decompose(child, seed_pool, prep, depth + 1, budget, ancestors);
         ancestors.pop_back();
         node.children.push_back(std::move(child));
         ++made;
@@ -922,6 +1057,56 @@ void print_node(const Candidate& c, std::size_t depth, std::ostringstream& os) {
     if (!c.enclosing.empty()) os << " enclosing=" << c.enclosing;
     os << " | " << c.title << "\n";
     for (const Candidate& child : c.children) print_node(child, depth + 1, os);
+}
+
+void cross_critique_prepared(Candidate& candidate, const PreparedSignatures& prep) {
+    candidate.critique.clear();
+
+    const std::string assumption = candidate.assumptions.empty()
+                                       ? std::string("the gap is real")
+                                       : candidate.assumptions.front();
+    candidate.critique.push_back(
+        "assumption: what must be true: " + assumption +
+        "; it fails if an existing receipt already closes the gap.");
+
+    const std::string metric =
+        candidate.acceptance_test.empty()
+            ? std::string("the acceptance metric")
+            : candidate.acceptance_test.substr(0, candidate.acceptance_test.find(';'));
+    candidate.critique.push_back("evidence: falsified if " + metric +
+                                 " does not beat the control by the threshold; then retire the "
+                                 "candidate.");
+
+    const std::vector<std::string> text = tokenize(candidate.title + " " + candidate.thesis);
+    const NearestSignature nearest_res = nearest_signature(prep, text, nullptr);
+    const std::string& nearest = nearest_res.text;
+    const double best = nearest_res.jaccard;
+    const bool target_exists =
+        !candidate.target_file.empty() && path_exists_cached(prep, candidate.target_file);
+    if (target_exists) {
+        candidate.critique.push_back(
+            "reuse: existing component " + candidate.target_file +
+            (nearest.empty() ? std::string{} : " and plan signature '" + nearest + "'") +
+            " may already cover this; diff before building.");
+    } else if (!nearest.empty()) {
+        candidate.critique.push_back("reuse: closest existing plan signature is '" + nearest +
+                                     "' (jaccard " + fmt6(best) +
+                                     "); check it before adding a mechanism.");
+    } else {
+        candidate.critique.push_back(
+            "reuse: no existing component named by the corpus; searched plan signatures only.");
+    }
+
+    if (candidate.acceptance_test.empty()) {
+        if (candidate.target_file.empty() && candidate.target_symbol.empty()) {
+            candidate.verdict =
+                std::string("NODATA:test-unresolvable-at-scale:") + scale_name(candidate.scale);
+        } else {
+            candidate.verdict = "NODATA:no-acceptance-test";
+        }
+    } else if (candidate.verdict.empty()) {
+        candidate.verdict = "CANDIDATE";
+    }
 }
 
 } // namespace
@@ -1105,60 +1290,8 @@ std::string cluster_key(const Candidate& c) {
 }
 
 void cross_critique(Candidate& candidate, const std::vector<std::string>& plan_signatures) {
-    candidate.critique.clear();
-
-    const std::string assumption = candidate.assumptions.empty()
-                                       ? std::string("the gap is real")
-                                       : candidate.assumptions.front();
-    candidate.critique.push_back(
-        "assumption: what must be true: " + assumption +
-        "; it fails if an existing receipt already closes the gap.");
-
-    const std::string metric =
-        candidate.acceptance_test.empty()
-            ? std::string("the acceptance metric")
-            : candidate.acceptance_test.substr(0, candidate.acceptance_test.find(';'));
-    candidate.critique.push_back("evidence: falsified if " + metric +
-                                 " does not beat the control by the threshold; then retire the "
-                                 "candidate.");
-
-    std::string nearest;
-    double best = -1.0;
-    const std::vector<std::string> text = tokenize(candidate.title + " " + candidate.thesis);
-    for (const std::string& sig : plan_signatures) {
-        const double j = jaccard(text, tokenize(sig));
-        if (j > best) {
-            best = j;
-            nearest = sig;
-        }
-    }
-    std::error_code ec;
-    const bool target_exists =
-        !candidate.target_file.empty() && fs::exists(fs::path(candidate.target_file), ec) && !ec;
-    if (target_exists) {
-        candidate.critique.push_back(
-            "reuse: existing component " + candidate.target_file +
-            (nearest.empty() ? std::string{} : " and plan signature '" + nearest + "'") +
-            " may already cover this; diff before building.");
-    } else if (!nearest.empty()) {
-        candidate.critique.push_back("reuse: closest existing plan signature is '" + nearest +
-                                     "' (jaccard " + fmt6(best) +
-                                     "); check it before adding a mechanism.");
-    } else {
-        candidate.critique.push_back(
-            "reuse: no existing component named by the corpus; searched plan signatures only.");
-    }
-
-    if (candidate.acceptance_test.empty()) {
-        if (candidate.target_file.empty() && candidate.target_symbol.empty()) {
-            candidate.verdict =
-                std::string("NODATA:test-unresolvable-at-scale:") + scale_name(candidate.scale);
-        } else {
-            candidate.verdict = "NODATA:no-acceptance-test";
-        }
-    } else if (candidate.verdict.empty()) {
-        candidate.verdict = "CANDIDATE";
-    }
+    const PreparedSignatures prep(plan_signatures);
+    cross_critique_prepared(candidate, prep);
 }
 
 /* ============================================================================
@@ -1187,6 +1320,8 @@ std::vector<Candidate> invent(const std::vector<Seed>& seeds,
     // The proposer runs FIRST and owns the field: a proposed idea claims its
     // target before any deterministic template can be built for that node, and
     // templates are only a FALLBACK for nodes no proposal covered.
+    const PreparedSignatures prep(plan_signatures);
+    const SeedPool seed_pool(usable);
     std::vector<std::string> taken;
     std::vector<std::string> covered_files;    // normalized target files
     std::vector<std::string> covered_symbols;  // trimmed target symbols
@@ -1199,7 +1334,7 @@ std::vector<Candidate> invent(const std::vector<Seed>& seeds,
         for (const ProposedIdea& idea : ideas) {
             Candidate c;
             std::string reason;
-            if (!make_proposed_candidate(idea, usable, plan_signatures, reason, c)) {
+            if (!make_proposed_candidate(idea, usable, prep, reason, c)) {
                 append_reason(nodata, reason);
                 continue;
             }
@@ -1246,7 +1381,7 @@ std::vector<Candidate> invent(const std::vector<Seed>& seeds,
         // even when its second parent is open: the template would act on the
         // node a proposal already claimed.
         if (w.parents.empty() || covered(*w.parents.front())) continue;
-        Candidate c = make_candidate(w.op, w.parents, plan_signatures);
+        Candidate c = make_candidate(w.op, w.parents, prep);
         const std::string key = candidate_dedupe_key(c);
         if (std::binary_search(taken.begin(), taken.end(), key)) continue;
         templated.push_back(std::move(c));
@@ -1272,7 +1407,7 @@ std::vector<Candidate> invent(const std::vector<Seed>& seeds,
     for (Candidate& root : ranked) {
         std::size_t budget = kMaxTreeNodes - 1;
         std::vector<std::string> ancestors{candidate_target_signature(root)};
-        decompose(root, usable, plan_signatures, 0, budget, ancestors);
+        decompose(root, seed_pool, prep, 0, budget, ancestors);
     }
 
     if (plan_signatures.empty()) append_reason(nodata, "NODATA:no-plan-corpus");
