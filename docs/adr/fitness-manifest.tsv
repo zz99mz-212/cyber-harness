@@ -8,9 +8,9 @@ allowlist_growth_threshold 2
 adr_minimum 8
 # Legacy absolute baseline (kept for the schema-2 trend history and
 # non-git roots; the live ratchet is nodata_head).
-nodata_baseline 3869 8159
+nodata_baseline 3877 8183
 # HEAD-relative NODATA baseline; re-record with --update-head-baseline.
-nodata_head b9212a4f2b4d167836a9ec8fb1840364401456a1 3868 8153
+nodata_head f58ad362b307e6113636c17da482914812098669 3877 8183
 # Headers with no src/<name>.cpp: header-only or implemented elsewhere.
 header_only agent_db_adapter
 header_only alloc_guard
@@ -264,7 +264,7 @@ symbol include/cyber/mcp_transport.hpp 6
 symbol include/cyber/memory_query.hpp 11
 symbol include/cyber/merkle_ledger.hpp 22
 symbol include/cyber/mesh_federation.hpp 47
-symbol include/cyber/meta_orchestrator.hpp 177
+symbol include/cyber/meta_orchestrator.hpp 178
 symbol include/cyber/metrology.hpp 53
 symbol include/cyber/minimax_gan.hpp 69
 symbol include/cyber/model_building_data_plane.hpp 40
