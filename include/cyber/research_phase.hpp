@@ -163,6 +163,13 @@ struct Options {
      * and this phase still refuses any proposal that is not harness-scoped. */
     invent::IdeationProposer proposer;
 
+    /* R9 proposed-plan target grounding (opt-in). When true, R9 proposed plans
+     * must target an existing regular file under harness_root after stripping
+     * a synthetic MAG `repo_<id>:` prefix; missing/synthetic/out-of-root
+     * targets are skipped with typed NODATA reasons. When false, legacy
+     * behaviour is preserved. */
+    bool validate_plan_targets = false;
+
     /* ---- R0-R10 SessionDag driver -------------------------------------
      * The phase runs as a resumable DAG
      *   R0_IngestDelta -> {R1_SessionCluster, R2_WorkspaceRefresh,

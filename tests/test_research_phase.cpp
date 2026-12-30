@@ -1303,6 +1303,127 @@ void test_resume_non_idempotent() {
     fs::remove_all(root, ec);
 }
 
+/* ---- target grounding (validate_plan_targets) --------------------------
+ * With validate_plan_targets=true, R9 persists only proposed plans whose
+ * target_file is a real regular file under harness_root; a MAG `repo_<id>:`
+ * prefix is normalized to the relative path, while a missing/synthetic target
+ * is skipped with a typed NODATA reason and never upserted. */
+void test_validated_plan_targets() {
+    const std::string root =
+        (scratch_root() / "research_phase_target_grounding").string();
+    std::error_code ec;
+    fs::remove_all(root, ec);
+    fs::create_directories(fs::path(root) / ".cyber", ec);
+    fs::create_directories(fs::path(root) / "src", ec);
+    check(!ec, "target-grounding fixture root is created: " + root);
+    {
+        std::ofstream real_target(fs::path(root) / "src" / "real_target.cpp");
+        real_target << "int real_target_function() { return 42; }\n";
+    }
+    check(fs::is_regular_file(fs::path(root) / "src" / "real_target.cpp", ec),
+          "target-grounding fixture contains a real target file");
+    check(create_goals_db((fs::path(root) / ".cyber" / "goals.db").string()),
+          "target-grounding goals DB is created");
+    const std::string plans_dir = (fs::path(root) / "plans").string();
+    fs::create_directories(plans_dir, ec);
+    {
+        std::ofstream plan(fs::path(plans_dir) / "00-master.md");
+        plan << "# Master architecture\n## L0 control plane\n";
+    }
+    const std::string ws_db = (fs::path(root) / "workspace.db").string();
+    check(create_workspace_db(ws_db, root),
+          "target-grounding workspace index is created");
+
+    bool proposer_called = false;
+    cyber::research::Options o;
+    o.harness_root = root;
+    o.workspace_db = ws_db;
+    o.plans_dir = plans_dir;
+    o.max_sources = 0;
+    o.extra_agent_paths = {(fs::path(root) / "no-such-agent-store.db").string()};
+    o.validate_plan_targets = true;
+    o.proposer = [&proposer_called](const std::vector<cyber::invent::Seed>&,
+                                    std::size_t, std::string*) {
+        proposer_called = true;
+        std::vector<cyber::invent::ProposedIdea> ideas;
+        cyber::invent::ProposedIdea valid;
+        valid.title = "Ground the planner on the real target";
+        valid.thesis =
+            "A grounded proposal that names an existing regular file under the harness root.";
+        valid.acceptance_test =
+            "metric=grounded_target; control=missing_target; threshold=0";
+        valid.target_file = "repo_deadbeef:src/real_target.cpp";
+        valid.target_symbol = "real_target_function";
+        valid.scale = "Function";
+        ideas.push_back(valid);
+        cyber::invent::ProposedIdea missing = valid;
+        missing.title = "Synthetic missing target proposal";
+        missing.thesis =
+            "A synthetic proposal whose MAG-prefixed target does not exist on disk.";
+        missing.acceptance_test =
+            "metric=synthetic_target; control=missing_target; threshold=0";
+        missing.target_file = "repo_9d6c0ffee:src/ghost_target.cpp";
+        missing.target_symbol = "ghost_target_function";
+        ideas.push_back(missing);
+        return ideas;
+    };
+
+    std::string err;
+    const cyber::research::PhaseResult r = cyber::research::run(o, &err);
+    check(r.ok, "target-grounding run succeeds: " + err);
+    check(proposer_called, "target-grounding proposer is called once");
+    check(r.proposals_llm == 2,
+          "both proposer ideas are measured: " + std::to_string(r.proposals_llm));
+    check(r.subsystem_plans == 1,
+          "only the grounded proposal is persisted: " + std::to_string(r.subsystem_plans));
+    check(contains(r.nodata, "NODATA:target-file-missing:src/ghost_target.cpp"),
+          "missing target is a typed NODATA skip: " + r.nodata);
+
+    const std::string ledger_db =
+        (fs::path(root) / ".cyber" / "architecture_ledger.db").string();
+    {
+        Db db;
+        check(open_db(db, ledger_db, SQLITE_OPEN_READONLY),
+              "target-grounding ledger opens");
+        if (db.h != nullptr) {
+            check(query_int(db.h,
+                            "SELECT COUNT(*) FROM architecture_plan"
+                            " WHERE status='proposed'") == 1,
+                  "exactly one proposed plan row exists");
+            check(query_int(db.h,
+                            "SELECT COUNT(*) FROM architecture_plan"
+                            " WHERE status='proposed'"
+                            " AND target_file='src/real_target.cpp'") == 1,
+                  "the grounded proposal stores the normalized relative target_file");
+            check(query_int(db.h,
+                            "SELECT COUNT(*) FROM architecture_plan"
+                            " WHERE target_file LIKE '%ghost_target%'"
+                            " OR target_file LIKE 'repo_%'") == 0,
+                  "no synthetic or missing target enters architecture_plan");
+            check(query_text(db.h,
+                             "SELECT title FROM architecture_plan"
+                             " WHERE status='proposed'"
+                             " AND target_file='src/real_target.cpp'") ==
+                      "Ground the planner on the real target",
+                  "the persisted proposal is the grounded one");
+        }
+    }
+
+    const std::string research_dir = (fs::path(root) / ".cyber" / "research").string();
+    const std::string r9_kv =
+        read_text_file(find_artifact(research_dir, "R9_PlanSynthesis.kv"));
+    check(contains(r9_kv, "NODATA:target-file-missing:src/ghost_target.cpp"),
+          "R9 node kv records the typed skip reason");
+    check(!kv_field(r9_kv, "target_validation_skips").empty() &&
+              kv_field(r9_kv, "target_validation_skips") != "0",
+          "R9 node kv records a non-zero skip count");
+    check(contains(kv_field(r9_kv, "target_validation_reasons"),
+                   "target-file-missing="),
+          "R9 node kv records the skip reason category");
+
+    fs::remove_all(root, ec);
+}
+
 } // namespace
 
 int main() {
@@ -1711,6 +1832,7 @@ int main() {
     test_cancellation();
     test_resume_after_cancel();
     test_resume_non_idempotent();
+    test_validated_plan_targets();
 
     if (!saved_home.empty()) {
         (void)::setenv("HOME", saved_home.c_str(), 1);

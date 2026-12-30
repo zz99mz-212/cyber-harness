@@ -609,6 +609,30 @@ all of its durable context and orchestration surfaces:
   bounded before/after line text of surviving mutants, so seal repair can
   narrow to behavior the existing oracle distinguishes instead of guessing
   from line numbers alone.
+- **Exploration portfolio:** conductor waves now skip blocked items, select
+  only ready dependencies, guarantee at least one easy/high-probability target
+  when available, diversify across modules/plans, and score with the durable
+  UCB bandit ledger (`--bandit-exploration F`; campaign launchers use 0.75,
+  0 keeps the greedy cut-wire).
+- **Self-generating goals:** on a bounded cadence (`cycles_used % 4 == 0`) the
+  conductor runs seeded invention through `invent`/`unify`/delta application
+  and mines MAG gaps into new goals even when other goals exist, respecting
+  duplicate/target-validation rules and recording `campaign_ideation` /
+  `mag_goal_mining` ledger lines.
+- **Grounded plan targets:** `--research-validate-plan-targets` makes R9
+  reject missing/synthetic/out-of-root targets (stripping `repo_<id>:` MAG
+  prefixes first) with typed NODATA instead of proposing dead paths. The
+  conductor's target validation root (`set_target_validation_root`) also
+  excludes missing-target plan items and retires invalid goals with
+  `NODATA:target-file-missing:<file>`.
+- **Experiment journal:** every conductor pipeline attempt appends a bounded
+  `"experiment"` ledger line with goal/work/target ids, sealed flag, failure
+  class and a bounded single-line reason for cross-cycle memory and scoring.
+- **Best-of-N synthesis/repair:** `--synthesis-candidates N` and
+  `--repair-candidates N` (1..3, default 1; campaign launchers use 2) issue
+  deterministic alternative-approach prompts; the pipeline evaluates each
+  candidate under the same compile/test/mutation/TTC gates instead of taking
+  the first completion.
 - **Live relinks:** `producer_sha256` hashes `/proc/self/exe`, so relinking
   `build/cyberd` while a daemon is running does not poison later pipeline
   cycles with `NODATA:producer-sha-unavailable`.

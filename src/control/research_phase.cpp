@@ -187,6 +187,157 @@ void append_reason(std::string& out, const std::string& reason) {
 }
 
 /* ============================================================================
+ * R9 proposed-plan target grounding (opt-in via validate_plan_targets)
+ * ========================================================================== */
+
+std::string trim_copy(std::string_view text) {
+    std::size_t begin = 0;
+    std::size_t end = text.size();
+    while (begin < end && std::isspace(static_cast<unsigned char>(text[begin])) != 0) ++begin;
+    while (end > begin && std::isspace(static_cast<unsigned char>(text[end - 1])) != 0) --end;
+    return std::string(text.substr(begin, end - begin));
+}
+
+/* Strip a MAG/workspace repository prefix of the form `repo_<alnum-or-hex>:`
+ * in place. A workspace node path that still carries the synthetic prefix is
+ * not a filesystem path; stripping it yields the relative path under the repo
+ * root. Returns true when one prefix was removed. */
+bool strip_mag_repo_prefix(std::string& text) {
+    constexpr std::string_view kPrefix = "repo_";
+    if (text.size() <= kPrefix.size() ||
+        text.compare(0, kPrefix.size(), kPrefix) != 0) {
+        return false;
+    }
+    const std::size_t colon = text.find(':');
+    if (colon == std::string::npos || colon <= kPrefix.size()) return false;
+    for (std::size_t i = kPrefix.size(); i < colon; ++i) {
+        const unsigned char c = static_cast<unsigned char>(text[i]);
+        if (std::isalnum(c) == 0 && c != '_' && c != '-') return false;
+    }
+    text.erase(0, colon + 1);
+    return true;
+}
+
+std::string normalize_plan_target_file(const std::string& raw) {
+    std::string text = trim_copy(raw);
+    while (strip_mag_repo_prefix(text)) text = trim_copy(text);
+    return text;
+}
+
+bool looks_synthetic_target_symbol(const std::string& raw) {
+    const std::string sym = trim_copy(raw);
+    if (sym.empty()) return false;
+    if (sym.rfind("NODATA:", 0) == 0) return true;
+    std::string stripped = sym;
+    if (strip_mag_repo_prefix(stripped)) return true;
+    /* A residual synthetic prefix carrying a colon is not a symbol name. */
+    if (stripped.rfind("repo_", 0) == 0 && stripped.find(':') != std::string::npos) return true;
+    return false;
+}
+
+constexpr std::size_t kMaxTargetReasonPath = 160;
+
+std::string bounded_target_label(const std::string& text) {
+    if (text.empty()) return "unset";
+    if (text.size() <= kMaxTargetReasonPath) return text;
+    return text.substr(0, kMaxTargetReasonPath) + "...";
+}
+
+struct PlanTargetCheck {
+    bool        ok = false;
+    std::string target_file; /* normalized target on success (may stay empty) */
+    std::string reason;      /* typed NODATA:<category>:<bounded-path> on failure */
+    std::string category;    /* bounded category for kv skip counts */
+};
+
+bool path_within_root(const fs::path& root, const fs::path& candidate) {
+    auto r = root.begin();
+    auto c = candidate.begin();
+    for (; r != root.end(); ++r, ++c) {
+        if (c == candidate.end() || *r != *c) return false;
+    }
+    return true;
+}
+
+/* Resolves and validates a proposed plan target under harness_root. When
+ * require_target is true, an empty target_file with no symbol is rejected;
+ * a symbol-only target keeps legacy behaviour (never fabricates a path)
+ * unless the symbol is clearly synthetic. */
+PlanTargetCheck validate_plan_target(const fs::path& harness_root,
+                                     const std::string& raw_file,
+                                     const std::string& raw_symbol,
+                                     const std::string& fallback_label,
+                                     bool require_target) {
+    PlanTargetCheck out;
+    const std::string raw = trim_copy(raw_file);
+    const std::string file = normalize_plan_target_file(raw_file);
+    const std::string symbol = trim_copy(raw_symbol);
+
+    if (file.empty()) {
+        if (!raw.empty()) {
+            out.category = "target-file-missing";
+            out.reason = "NODATA:target-file-missing:" + bounded_target_label(raw);
+            return out;
+        }
+        if (!symbol.empty()) {
+            if (looks_synthetic_target_symbol(symbol)) {
+                out.category = "synthetic-target";
+                out.reason = "NODATA:target-file-missing:" + bounded_target_label(symbol);
+                return out;
+            }
+            /* Symbol-only target: legacy behaviour, no fabricated path. */
+            out.ok = true;
+            return out;
+        }
+        if (require_target) {
+            out.category = "target-file-missing";
+            out.reason = "NODATA:target-file-missing:" +
+                         bounded_target_label(fallback_label);
+            return out;
+        }
+        out.ok = true;
+        return out;
+    }
+
+    if (file.find(':') != std::string::npos) {
+        out.category = "synthetic-target";
+        out.reason = "NODATA:target-file-missing:" + bounded_target_label(raw);
+        return out;
+    }
+
+    std::error_code ec;
+    fs::path root_canon = fs::weakly_canonical(harness_root, ec);
+    if (ec) root_canon = harness_root.lexically_normal();
+    const fs::path provided(file);
+    const fs::path resolved = provided.is_absolute() ? provided : (root_canon / provided);
+    ec.clear();
+    const fs::path canon = fs::weakly_canonical(resolved, ec);
+    if (ec || !path_within_root(root_canon, canon)) {
+        out.category = "not-harness-scope";
+        out.reason = "NODATA:not-harness-scope:" + bounded_target_label(file);
+        return out;
+    }
+    ec.clear();
+    const bool exists = fs::exists(canon, ec);
+    if (ec || !exists) {
+        out.category = "target-file-missing";
+        out.reason = "NODATA:target-file-missing:" + bounded_target_label(file);
+        return out;
+    }
+    ec.clear();
+    const bool regular = fs::is_regular_file(canon, ec);
+    if (ec || !regular) {
+        out.category = "not-a-regular-file";
+        out.reason = "NODATA:not-a-regular-file:" + bounded_target_label(file);
+        return out;
+    }
+    out.ok = true;
+    out.target_file = provided.lexically_normal().generic_string();
+    if (out.target_file == ".") out.target_file.clear();
+    return out;
+}
+
+/* ============================================================================
  * Length-prefixed field encoding (unambiguous for any byte content)
  * ========================================================================== */
 
@@ -2841,22 +2992,47 @@ NodeOutcome node_r9(Session& s) {
 
     std::size_t proposed = 0;
     bool        plan_loop_cancelled = false;
+    std::size_t target_validation_skips = 0;
+    std::size_t sheaf_target_skips = 0;
+    std::map<std::string, std::size_t> target_skip_categories;
+    std::set<std::string> recorded_target_skip_reasons;
+    const auto record_target_skip = [&](const std::string& category,
+                                        const std::string& reason) {
+        ++target_validation_skips;
+        ++target_skip_categories[category.empty() ? std::string("unknown") : category];
+        if (recorded_target_skip_reasons.insert(reason).second) o.add(reason);
+    };
     for (const invent::Candidate& item : delta.items) {
         if (cancel_requested(s)) { plan_loop_cancelled = true; break; }
         if (item.acceptance_test.empty()) {
             o.add("NODATA:no-acceptance-test:" + item.id);
             continue;
         }
-        if (const GoalRow* goal = restated_goal(item, goals); goal != nullptr) {
-            o.add("NODATA:restates-goal:" + goal->id + ":" + item.id);
+        invent::Candidate validated;
+        const invent::Candidate* plan_item = &item;
+        if (s.opt.validate_plan_targets) {
+            const PlanTargetCheck tc = validate_plan_target(
+                s.root, item.target_file, item.target_symbol, item.id, true);
+            if (!tc.ok) {
+                record_target_skip(tc.category, tc.reason);
+                continue;
+            }
+            if (tc.target_file != item.target_file) {
+                validated = item;
+                validated.target_file = tc.target_file;
+                plan_item = &validated;
+            }
+        }
+        if (const GoalRow* goal = restated_goal(*plan_item, goals); goal != nullptr) {
+            o.add("NODATA:restates-goal:" + goal->id + ":" + plan_item->id);
             continue;
         }
-        if (const PriorPlan* p = restated_prior(item, prior); p != nullptr) {
-            o.add("NODATA:restates-prior-plan:" + p->plan_id + ":" + item.id);
+        if (const PriorPlan* p = restated_prior(*plan_item, prior); p != nullptr) {
+            o.add("NODATA:restates-prior-plan:" + p->plan_id + ":" + plan_item->id);
             continue;
         }
-        if (!item.target_file.empty()) {
-            const fs::path target(item.target_file);
+        if (!plan_item->target_file.empty()) {
+            const fs::path target(plan_item->target_file);
             std::error_code sec;
             const fs::path canon =
                 fs::weakly_canonical(target.is_absolute() ? target : s.root / target, sec);
@@ -2866,16 +3042,16 @@ NodeOutcome node_r9(Session& s) {
                 !sec && (can_s == root_s ||
                          can_s.rfind(root_s + std::string(1, fs::path::preferred_separator), 0) == 0);
             if (!inside) {
-                o.add("NODATA:not-harness-scope:" + item.target_file);
+                o.add("NODATA:not-harness-scope:" + plan_item->target_file);
                 continue;
             }
         }
-        const std::string novelty = fixed6(item.novelty);
+        const std::string novelty = fixed6(plan_item->novelty);
         std::string uerr;
-        if (!upsert_plan("idea:" + item.id, invent::scale_name(item.scale), macro_id,
-                         item.title.empty() ? item.id : item.title, item.thesis,
-                         item.target_file, item.target_symbol, item.acceptance_test,
-                         "proposed", novelty,
+        if (!upsert_plan("idea:" + plan_item->id, invent::scale_name(plan_item->scale), macro_id,
+                         plan_item->title.empty() ? plan_item->id : plan_item->title,
+                         plan_item->thesis, plan_item->target_file, plan_item->target_symbol,
+                         plan_item->acceptance_test, "proposed", novelty,
                          s.opt.proposer ? "llm_frontier" : "template_fallback", "subsystem",
                          "", "", &uerr)) {
             o.add("NODATA:ideated-plan:" + uerr);
@@ -2883,16 +3059,16 @@ NodeOutcome node_r9(Session& s) {
         }
         ++proposed;
         const std::string fid = "rf-" + cyber::core::sha256_hex(
-            run_id + "|ideated_delta|" + item.id).substr(0, 16);
+            run_id + "|ideated_delta|" + plan_item->id).substr(0, 16);
         if (!run_stmt(db.h,
                       "INSERT OR REPLACE INTO architecture_finding"
                       "(finding_id,run_id,kind,subject,statement,evidence)"
                       " VALUES(?1,?2,?3,?4,?5,?6)",
-                      {fid, run_id, "ideated_delta", item.id,
-                       "ideated_delta=" + delta.delta_sha256 + " item=" + item.id,
-                       "novelty=" + novelty + ";score=" + fixed6(item.score) + ";scale=" +
-                           invent::scale_name(item.scale) + ";operator=" + item.operator_name +
-                           ";status=proposed"},
+                      {fid, run_id, "ideated_delta", plan_item->id,
+                       "ideated_delta=" + delta.delta_sha256 + " item=" + plan_item->id,
+                       "novelty=" + novelty + ";score=" + fixed6(plan_item->score) + ";scale=" +
+                           invent::scale_name(plan_item->scale) + ";operator=" +
+                           plan_item->operator_name + ";status=proposed"},
                       &serr)) {
             o.add("NODATA:ideated-finding:" + serr);
         }
@@ -2939,6 +3115,32 @@ NodeOutcome node_r9(Session& s) {
                     target_symbol =
                         attr_first(*node, {"target_symbol", "qname", "symbol", "name"});
                 }
+                if (s.opt.validate_plan_targets &&
+                    (target_file.empty() || target_symbol.empty())) {
+                    const cyber::arch::Node* alt = mag.node(w.node_b);
+                    if (alt != nullptr) {
+                        if (target_file.empty()) {
+                            target_file =
+                                attr_first(*alt, {"target_file", "rel_path", "file", "path"});
+                        }
+                        if (target_symbol.empty()) {
+                            target_symbol =
+                                attr_first(*alt, {"target_symbol", "qname", "symbol", "name"});
+                        }
+                    }
+                }
+            }
+            if (s.opt.validate_plan_targets) {
+                const std::string fallback =
+                    !w.node_a.empty() ? w.node_a : w.node_b;
+                const PlanTargetCheck tc = validate_plan_target(
+                    s.root, target_file, target_symbol, fallback, true);
+                if (!tc.ok) {
+                    record_target_skip(tc.category, tc.reason);
+                    ++sheaf_target_skips;
+                    continue;
+                }
+                target_file = tc.target_file;
             }
             const std::string slug = sheaf_title_slug(w);
             const std::string plan_id =
@@ -2974,6 +3176,15 @@ NodeOutcome node_r9(Session& s) {
         }
     }
     o.set("sheaf_plans", sheaf_plans);
+    o.set("target_validation_skips", target_validation_skips);
+    o.set("sheaf_target_skips", sheaf_target_skips);
+    if (!target_skip_categories.empty()) {
+        o.set("target_validation_reasons", join_counts(target_skip_categories));
+    }
+    if (target_validation_skips > recorded_target_skip_reasons.size()) {
+        o.add("NODATA:target-validation-skipped:" +
+              std::to_string(target_validation_skips));
+    }
     if (sheaf_plans == 0 && num(r5, "sheaf_witnesses") > 0) o.add("NODATA:sheaf-plans");
 
     /* Findings: the measured gaps that justify the plans. */

@@ -3290,6 +3290,11 @@ struct PipelineCycleOptions {
     /* The deterministic offline synthesizer is never a silent fallback: it is
      * used only when the operator explicitly asks for it (--offline-synth). */
     bool        offline_synth = false;
+    /* Candidate fan-out for the live synthesis and repair callbacks. The
+     * pipeline evaluates up to 3 unique candidates per round; 1 preserves the
+     * original single-completion behavior. */
+    int         synthesis_candidates = 1;
+    int         repair_candidates    = 1;
     std::string db_path;
     std::string shm_path;
     std::string repo_root;
@@ -3738,13 +3743,14 @@ int run_pipeline_cycle_once(const PipelineCycleOptions& opt, const char* argv0,
                            goal_statement, prompt_contract,
                            provider_pool, provider_registry,
                            offline_fallback_allowed = opt.offline_synth,
+                           synth_candidate_count = std::clamp(opt.synthesis_candidates, 1, 3),
                            retry_budget = subq_retry::derive_token_budget(
                                opt.context_budget.usable_tokens)](
                               const cyber::kg::CognitivePacket& packet,
                               const std::string& hns_id) {
             (void)packet;
             (void)hns_id;
-            const auto build_prompt = [&]() {
+            const auto build_prompt = [&](int candidate_index) {
                 std::ostringstream prompt;
                 prompt << "You are editing " << rel_file << " in a C++23 codebase.\n"
                        << "Rewrite ONLY the body of the function `" << symbol << "`.\n\n"
@@ -3847,231 +3853,249 @@ int run_pipeline_cycle_once(const PipelineCycleOptions& opt, const char* argv0,
                            << " bytes):\n```cpp\n"
                            << bounded_prefix(baseline, synth_caps.file) << "\n```\n";
                 }
+                if (candidate_index > 0) {
+                    prompt << "\nAlternative approach " << (candidate_index + 1)
+                           << ": use a different algorithm/control-flow decomposition "
+                              "than the previous attempt; do not repeat identical "
+                              "structure. Return a genuinely distinct implementation of `"
+                           << symbol << "` that still satisfies every hard rule above.\n";
+                }
                 return prompt.str();
             };
-            std::string                last_prompt_text;
-            cyber::fleet::SubqUsage    last_usage;
-            std::string                last_model;
-            std::string                last_provider;
-            double                     last_latency_ms = 0.0;
-            cyber::fleet::SubqStatus   last_status     = cyber::fleet::SubqStatus::OK;
-            const PooledSampler sampler = make_pooled_sampler(
-                provider_pool, provider_registry,
-                cyber::pipeline::modelplane::kTaskSynthesis, model, validate_code_reply,
-                &last_provider, std::string{}, strict_model);
-            /* Conversation state for retries and bounded continuation turns.
-             * It is carried ACROSS attempts: a retry continues the same
-             * conversation (prior answer + reasoning) instead of rebuilding a
-             * tightened prompt that drops context. */
-            std::vector<cyber::fleet::SubqMessage> cont_msgs;
-            int                                    cont_attempt = -1;
-            const subq_retry::Outcome outcome = subq_retry::run(
-                [&](int attempt, const subq_retry::AttemptPlan& plan,
-                    const subq_retry::Sample* previous) {
-                    std::string prompt_text;
-                    if (previous == nullptr || cont_msgs.empty()) {
-                        prompt_text = build_prompt();
-                        cont_msgs = {
-                            {"system",
-                             "You are a precise C++ code synthesizer. You emit only compilable code."},
-                            {"user", prompt_text}};
-                    } else {
-                        /* Continue: keep the previous answer AND its reasoning,
-                         * then append the instruction the retry policy chose. */
+            std::vector<cyber::pipeline::SynthesisCandidateInput> valid_candidates;
+            std::vector<cyber::pipeline::SynthesisCandidateInput> failed_candidates;
+            for (int candidate_index = 0; candidate_index < synth_candidate_count;
+                 ++candidate_index) {
+                std::string                last_prompt_text;
+                cyber::fleet::SubqUsage    last_usage;
+                std::string                last_model;
+                std::string                last_provider;
+                double                     last_latency_ms = 0.0;
+                cyber::fleet::SubqStatus   last_status     = cyber::fleet::SubqStatus::OK;
+                const PooledSampler sampler = make_pooled_sampler(
+                    provider_pool, provider_registry,
+                    cyber::pipeline::modelplane::kTaskSynthesis, model, validate_code_reply,
+                    &last_provider, std::string{}, strict_model);
+                /* Conversation state for retries and bounded continuation turns.
+                 * It is carried ACROSS attempts: a retry continues the same
+                 * conversation (prior answer + reasoning) instead of rebuilding a
+                 * tightened prompt that drops context. Each diversity candidate
+                 * starts its own conversation. */
+                std::vector<cyber::fleet::SubqMessage> cont_msgs;
+                int                                    cont_attempt = -1;
+                const subq_retry::Outcome outcome = subq_retry::run(
+                    [&](int attempt, const subq_retry::AttemptPlan& plan,
+                        const subq_retry::Sample* previous) {
+                        std::string prompt_text;
+                        if (previous == nullptr || cont_msgs.empty()) {
+                            prompt_text = build_prompt(candidate_index);
+                            cont_msgs = {
+                                {"system",
+                                 "You are a precise C++ code synthesizer. You emit only compilable code."},
+                                {"user", prompt_text}};
+                        } else {
+                            /* Continue: keep the previous answer AND its reasoning,
+                             * then append the instruction the retry policy chose. */
+                            cont_msgs.push_back(
+                                {"assistant",
+                                 assistant_turn(previous->reasoning, previous->content)});
+                            const std::string instruction =
+                                cyber::fleet::subq_retry_instruction(plan.retry);
+                            prompt_text =
+                                instruction.empty()
+                                    ? "Output ONLY the final ```cpp fenced block with the complete "
+                                      "function body. No prose."
+                                    : instruction;
+                            cont_msgs.push_back({"user", prompt_text});
+                        }
+                        cyber::fleet::SubqChatOptions opts;
+                        opts.reasoning_effort = "high";
+                        opts.max_tokens = plan.max_tokens;
+                        cont_attempt = attempt;
+                        const uint64_t call_t0 = cyber::core::now_ns();
+                        const auto r = sampler(cont_msgs, opts);
+                        const uint64_t call_t1 = cyber::core::now_ns();
+                        last_prompt_text = prompt_text;
+                        last_usage       = r.usage;
+                        last_model       = r.model;
+                        last_latency_ms  = static_cast<double>(call_t1 - call_t0) / 1.0e6;
+                        subq_retry::Sample sample;
+                        sample.prompt_chars = prompt_text.size();
+                        if (r.status != cyber::fleet::SubqStatus::OK) {
+                            last_status = r.status;
+                            std::cerr << "cyberd: subq synthesis failed: "
+                                      << cyber::fleet::subq_status_name(r.status) << " "
+                                      << r.error_code << " " << r.error_message << "\n";
+                            sample.ok = false;
+                            return sample;
+                        }
+                        sample.content       = r.content;
+                        sample.finish_reason = r.finish_reason;
+                        sample.usage         = r.usage;
+                        sample.model         = r.model;
+                        sample.reasoning     = r.reasoning;
+                        return sample;
+                    },
+                    [&](int attempt, int continuation, const subq_retry::Sample& previous,
+                        const subq_retry::AttemptPlan& plan) {
+                        subq_retry::Continuation out;
+                        if (attempt != cont_attempt) {
+                            out.ok = false;
+                            return out;
+                        }
+                        (void)continuation;
+                        /* Extend the same context: the model's previous answer
+                         * and reasoning (even when empty) followed by the
+                         * instruction the recovery policy chose (code-only or
+                         * shorter-complete). */
                         cont_msgs.push_back(
-                            {"assistant",
-                             assistant_turn(previous->reasoning, previous->content)});
+                            {"assistant", assistant_turn(previous.reasoning, previous.content)});
                         const std::string instruction =
                             cyber::fleet::subq_retry_instruction(plan.retry);
-                        prompt_text =
-                            instruction.empty()
-                                ? "Output ONLY the final ```cpp fenced block with the complete "
-                                  "function body. No prose."
-                                : instruction;
-                        cont_msgs.push_back({"user", prompt_text});
-                    }
-                    cyber::fleet::SubqChatOptions opts;
-                    opts.reasoning_effort = "high";
-                    opts.max_tokens = plan.max_tokens;
-                    cont_attempt = attempt;
-                    const uint64_t call_t0 = cyber::core::now_ns();
-                    const auto r = sampler(cont_msgs, opts);
-                    const uint64_t call_t1 = cyber::core::now_ns();
-                    last_prompt_text = prompt_text;
-                    last_usage       = r.usage;
-                    last_model       = r.model;
-                    last_latency_ms  = static_cast<double>(call_t1 - call_t0) / 1.0e6;
-                    subq_retry::Sample sample;
-                    sample.prompt_chars = prompt_text.size();
-                    if (r.status != cyber::fleet::SubqStatus::OK) {
-                        last_status = r.status;
-                        std::cerr << "cyberd: subq synthesis failed: "
-                                  << cyber::fleet::subq_status_name(r.status) << " "
-                                  << r.error_code << " " << r.error_message << "\n";
-                        sample.ok = false;
-                        return sample;
-                    }
-                    sample.content       = r.content;
-                    sample.finish_reason = r.finish_reason;
-                    sample.usage         = r.usage;
-                    sample.model         = r.model;
-                    sample.reasoning     = r.reasoning;
-                    return sample;
-                },
-                [&](int attempt, int continuation, const subq_retry::Sample& previous,
-                    const subq_retry::AttemptPlan& plan) {
-                    subq_retry::Continuation out;
-                    if (attempt != cont_attempt) {
-                        out.ok = false;
+                        cont_msgs.push_back(
+                            {"user",
+                             instruction.empty()
+                                 ? "Output ONLY the final ```cpp fenced block with the complete "
+                                   "function body. No prose."
+                                 : instruction});
+                        cyber::fleet::SubqChatOptions copts;
+                        copts.reasoning_effort = "high";
+                        copts.max_tokens = plan.max_tokens;
+                        const auto r = sampler(cont_msgs, copts);
+                        if (r.status != cyber::fleet::SubqStatus::OK) {
+                            std::cerr << "cyberd: subq continuation failed: "
+                                      << cyber::fleet::subq_status_name(r.status) << "\n";
+                            out.ok = false;
+                            return out;
+                        }
+                        cont_msgs.push_back({"assistant", r.content});
+                        last_usage        = r.usage;
+                        last_model        = r.model;
+                        out.content       = r.content;
+                        out.reasoning     = r.reasoning;
+                        out.finish_reason = r.finish_reason;
+                        out.usage         = r.usage;
                         return out;
+                    },
+                    std::cerr, retry_budget);
+                if (outcome.code.empty()) {
+                    /* A validation rejection (model produced no code shape) is a
+                     * synthesis failure, not provider unavailability. Only a real
+                     * transport/API failure consults the active failover chain. */
+                    const int hour = cyber::fleet::current_local_hour_24();
+                    const bool validation_rejected =
+                        last_status == cyber::fleet::SubqStatus::EProtocol;
+                    const bool provider_failure =
+                        !validation_rejected && last_status != cyber::fleet::SubqStatus::OK;
+                    cyber::pipeline::modelplane::FailoverDecision fo;
+                    if (provider_failure) {
+                        fo = cyber::pipeline::modelplane::next_provider_after_failure(
+                            provider_arm(last_provider),
+                            cyber::pipeline::modelplane::documented_provider_chain(), hour);
                     }
-                    (void)continuation;
-                    /* Extend the same context: the model's previous answer
-                     * and reasoning (even when empty) followed by the
-                     * instruction the recovery policy chose (code-only or
-                     * shorter-complete). */
-                    cont_msgs.push_back(
-                        {"assistant", assistant_turn(previous.reasoning, previous.content)});
-                    const std::string instruction =
-                        cyber::fleet::subq_retry_instruction(plan.retry);
-                    cont_msgs.push_back(
-                        {"user",
-                         instruction.empty()
-                             ? "Output ONLY the final ```cpp fenced block with the complete "
-                               "function body. No prose."
-                             : instruction});
-                    cyber::fleet::SubqChatOptions copts;
-                    copts.reasoning_effort = "high";
-                    copts.max_tokens = plan.max_tokens;
-                    const auto r = sampler(cont_msgs, copts);
-                    if (r.status != cyber::fleet::SubqStatus::OK) {
-                        std::cerr << "cyberd: subq continuation failed: "
-                                  << cyber::fleet::subq_status_name(r.status) << "\n";
-                        out.ok = false;
-                        return out;
+                    const std::string status_reason =
+                        validation_rejected
+                            ? std::string("NODATA:synthesis-rejected:no-code-shape")
+                            : (provider_failure
+                                   ? std::string("NODATA:provider-unavailable:cyber_llama-") +
+                                         cyber::fleet::subq_status_name(last_status)
+                                   : std::string("NODATA:synthesis-rejected:empty-fenced-block"));
+                    cyber::pipeline::modelplane::ModelCallInput fi;
+                    /* Record the provider that actually ran, not the arm the
+                     * registry would try next: a decision is not a call. */
+                    fi.provider   = provider_arm(last_provider);
+                    fi.model      = last_model.empty() ? model : last_model;
+                    fi.task_class = cyber::pipeline::modelplane::kTaskSynthesis;
+                    fi.prompt     = last_prompt_text;
+                    fi.tokens_in  = last_usage.prompt_tokens;
+                    fi.tokens_out = last_usage.completion_tokens;
+                    fi.latency_ms = last_latency_ms;
+                    fi.cost       = 0.0; /* NODATA:no-price-table */
+                    fi.outcome    = last_status == cyber::fleet::SubqStatus::OK
+                                        ? std::string("rejected:empty-fenced-block")
+                                        : (validation_rejected
+                                               ? std::string("rejected:no-code-shape")
+                                               : std::string("NODATA:provider-unavailable:") +
+                                                     cyber::fleet::subq_status_name(last_status));
+                    if (provider_failure && fo.available) fi.outcome += ":next=" + fo.provider;
+                    fi.reward     = 0.0;
+                    fi.ts_ns      = cyber::core::now_ns();
+                    (void)cyber::pipeline::modelplane::record_model_call(repo_root, fi);
+                    /* The offline arm is only reachable when the operator asked
+                     * for it. Otherwise the cycle refuses with a typed reason -
+                     * the offline synthesizer is never presented as the model. */
+                    if (offline_fallback_allowed && provider_failure && fo.available &&
+                        fo.provider == cyber::pipeline::modelplane::kArmOffline) {
+                        std::vector<cyber::pipeline::SynthesisCandidateInput> cands;
+                        cands.push_back(make_offline_candidate(baseline, symbol, ""));
+                        if (valid_candidates.empty()) return cands;
+                        break;
                     }
-                    cont_msgs.push_back({"assistant", r.content});
-                    last_usage        = r.usage;
-                    last_model        = r.model;
-                    out.content       = r.content;
-                    out.reasoning     = r.reasoning;
-                    out.finish_reason = r.finish_reason;
-                    out.usage         = r.usage;
-                    return out;
-                },
-                std::cerr, retry_budget);
-            if (outcome.code.empty()) {
-                /* A validation rejection (model produced no code shape) is a
-                 * synthesis failure, not provider unavailability. Only a real
-                 * transport/API failure consults the active failover chain. */
-                const int hour = cyber::fleet::current_local_hour_24();
-                const bool validation_rejected =
-                    last_status == cyber::fleet::SubqStatus::EProtocol;
-                const bool provider_failure =
-                    !validation_rejected && last_status != cyber::fleet::SubqStatus::OK;
-                cyber::pipeline::modelplane::FailoverDecision fo;
-                if (provider_failure) {
-                    fo = cyber::pipeline::modelplane::next_provider_after_failure(
-                        provider_arm(last_provider),
-                        cyber::pipeline::modelplane::documented_provider_chain(), hour);
+                    cyber::pipeline::SynthesisCandidateInput nodata;
+                    nodata.candidate_id = "subq_no_candidate";
+                    nodata.nodata_reason = status_reason;
+                    if (provider_failure && fo.available) {
+                        nodata.nodata_reason += ":failover=" + fo.provider;
+                    }
+                    /* Attempt metadata: forward what the provider actually
+                     * reported so the P4 table never shows an invented NODATA
+                     * for a field the answer did carry. Provider/model stay empty
+                     * because the ledger row for this call was already recorded
+                     * above (one row per call, never two). */
+                    nodata.finish_reason          = outcome.last_finish_reason;
+                    nodata.model_reasoning_tokens = last_usage.reasoning_tokens;
+                    nodata.model_tokens_in        = last_usage.prompt_tokens;
+                    nodata.model_tokens_out       = last_usage.completion_tokens;
+                    nodata.fenced =
+                        outcome.last_content.find("```") != std::string::npos;
+                    nodata.recovered = false;
+                    nodata.model_response_text =
+                        bounded_prefix(outcome.last_content, kModelResponseTextCap);
+                    if (candidate_index == 0) {
+                        failed_candidates.push_back(std::move(nodata));
+                    }
+                    continue;
                 }
-                const std::string status_reason =
-                    validation_rejected
-                        ? std::string("NODATA:synthesis-rejected:no-code-shape")
-                        : (provider_failure
-                               ? std::string("NODATA:provider-unavailable:cyber_llama-") +
-                                     cyber::fleet::subq_status_name(last_status)
-                               : std::string("NODATA:synthesis-rejected:empty-fenced-block"));
-                cyber::pipeline::modelplane::ModelCallInput fi;
-                /* Record the provider that actually ran, not the arm the
-                 * registry would try next: a decision is not a call. */
-                fi.provider   = provider_arm(last_provider);
-                fi.model      = last_model.empty() ? model : last_model;
-                fi.task_class = cyber::pipeline::modelplane::kTaskSynthesis;
-                fi.prompt     = last_prompt_text;
-                fi.tokens_in  = last_usage.prompt_tokens;
-                fi.tokens_out = last_usage.completion_tokens;
-                fi.latency_ms = last_latency_ms;
-                fi.cost       = 0.0; /* NODATA:no-price-table */
-                fi.outcome    = last_status == cyber::fleet::SubqStatus::OK
-                                    ? std::string("rejected:empty-fenced-block")
-                                    : (validation_rejected
-                                           ? std::string("rejected:no-code-shape")
-                                           : std::string("NODATA:provider-unavailable:") +
-                                                 cyber::fleet::subq_status_name(last_status));
-                if (provider_failure && fo.available) fi.outcome += ":next=" + fo.provider;
-                fi.reward     = 0.0;
-                fi.ts_ns      = cyber::core::now_ns();
-                (void)cyber::pipeline::modelplane::record_model_call(repo_root, fi);
-                /* The offline arm is only reachable when the operator asked
-                 * for it. Otherwise the cycle refuses with a typed reason -
-                 * the offline synthesizer is never presented as the model. */
-                if (offline_fallback_allowed && provider_failure && fo.available &&
-                    fo.provider == cyber::pipeline::modelplane::kArmOffline) {
-                    std::vector<cyber::pipeline::SynthesisCandidateInput> cands;
-                    cands.push_back(make_offline_candidate(baseline, symbol, ""));
-                    return cands;
-                }
-                cyber::pipeline::SynthesisCandidateInput nodata;
-                nodata.candidate_id = "subq_no_candidate";
-                nodata.nodata_reason = status_reason;
-                if (provider_failure && fo.available) {
-                    nodata.nodata_reason += ":failover=" + fo.provider;
-                }
-                /* Attempt metadata: forward what the provider actually
-                 * reported so the P4 table never shows an invented NODATA
-                 * for a field the answer did carry. Provider/model stay empty
-                 * because the ledger row for this call was already recorded
-                 * above (one row per call, never two). */
-                nodata.finish_reason          = outcome.last_finish_reason;
-                nodata.model_reasoning_tokens = last_usage.reasoning_tokens;
-                nodata.model_tokens_in        = last_usage.prompt_tokens;
-                nodata.model_tokens_out       = last_usage.completion_tokens;
-                nodata.fenced =
-                    outcome.last_content.find("```") != std::string::npos;
-                nodata.recovered = false;
-                nodata.model_response_text =
+                std::string reasoning = outcome.reasoning;
+                if (reasoning.size() > 4096) reasoning.resize(4096);
+                const std::string bounded_response =
                     bounded_prefix(outcome.last_content, kModelResponseTextCap);
-                std::vector<cyber::pipeline::SynthesisCandidateInput> cands;
-                cands.push_back(std::move(nodata));
-                return cands;
+                const bool fenced = outcome.last_content.find("```") != std::string::npos;
+                cyber::pipeline::SynthesisCandidateInput cand;
+                cand.candidate_id =
+                    "subq_" + model + "_c" + std::to_string(candidate_index + 1);
+                cand.think_tokens = {" thinking",
+                                     reasoning.empty() ? "(no reasoning returned)" : reasoning,
+                                     " response"};
+                cand.code_tokens = {outcome.code};
+                cand.allowed_start_line = 1;
+                cand.allowed_end_line   = 100000;
+                cand.reasoning_trace    = "subq:" + outcome.model;
+                if (outcome.recovered_from != cyber::fleet::SubqRecoverySource::None) {
+                    cand.reasoning_trace += ":recovered=";
+                    cand.reasoning_trace +=
+                        subq_retry::recovery_source_name(outcome.recovered_from);
+                }
+                set_prm_prior(cand, "subq-synthesis", 0.75);
+                cand.model_provider     = provider_arm(last_provider);
+                cand.model_name         = last_model.empty() ? model : last_model;
+                cand.model_task_class   = cyber::pipeline::modelplane::kTaskSynthesis;
+                cand.model_prompt_text  = last_prompt_text;
+                cand.model_response_text = bounded_response;
+                cand.model_tokens_in    = last_usage.prompt_tokens;
+                cand.model_tokens_out   = last_usage.completion_tokens;
+                cand.model_latency_ms   = last_latency_ms;
+                cand.model_cost         = 0.0; /* NODATA:no-price-table */
+                /* Attempt metadata the P4 table records verbatim. */
+                cand.finish_reason          = outcome.last_finish_reason;
+                cand.model_reasoning_tokens = last_usage.reasoning_tokens;
+                cand.fenced                 = fenced;
+                cand.recovered              =
+                    outcome.recovered_from != cyber::fleet::SubqRecoverySource::None;
+                valid_candidates.push_back(std::move(cand));
             }
-            std::string reasoning = outcome.reasoning;
-            if (reasoning.size() > 4096) reasoning.resize(4096);
-            const std::string bounded_response =
-                bounded_prefix(outcome.last_content, kModelResponseTextCap);
-            const bool fenced = outcome.last_content.find("```") != std::string::npos;
-            cyber::pipeline::SynthesisCandidateInput cand;
-            cand.candidate_id = "subq_" + model;
-            cand.think_tokens = {" thinking",
-                                 reasoning.empty() ? "(no reasoning returned)" : reasoning,
-                                 "</think>"};
-            cand.code_tokens = {outcome.code};
-            cand.allowed_start_line = 1;
-            cand.allowed_end_line   = 100000;
-            cand.reasoning_trace    = "subq:" + outcome.model;
-            if (outcome.recovered_from != cyber::fleet::SubqRecoverySource::None) {
-                cand.reasoning_trace += ":recovered=";
-                cand.reasoning_trace += subq_retry::recovery_source_name(outcome.recovered_from);
-            }
-            set_prm_prior(cand, "subq-synthesis", 0.75);
-            cand.model_provider     = provider_arm(last_provider);
-            cand.model_name         = last_model.empty() ? model : last_model;
-            cand.model_task_class   = cyber::pipeline::modelplane::kTaskSynthesis;
-            cand.model_prompt_text  = last_prompt_text;
-            cand.model_response_text = bounded_response;
-            cand.model_tokens_in    = last_usage.prompt_tokens;
-            cand.model_tokens_out   = last_usage.completion_tokens;
-            cand.model_latency_ms   = last_latency_ms;
-            cand.model_cost         = 0.0; /* NODATA:no-price-table */
-            /* Attempt metadata the P4 table records verbatim. */
-            cand.finish_reason          = outcome.last_finish_reason;
-            cand.model_reasoning_tokens = last_usage.reasoning_tokens;
-            cand.fenced                 = fenced;
-            cand.recovered              = outcome.recovered_from != cyber::fleet::SubqRecoverySource::None;
-            std::vector<cyber::pipeline::SynthesisCandidateInput> cands;
-            cands.push_back(std::move(cand));
-            return cands;
+            if (!valid_candidates.empty()) return valid_candidates;
+            return failed_candidates;
         };
         /* Repair synthesizer: feeds the real compiler/test diagnostics and the
          * previous attempt back to SubQ, then lets the same AST-hole + compile
@@ -4081,6 +4105,8 @@ int run_pipeline_cycle_once(const PipelineCycleOptions& opt, const char* argv0,
                                   seal_prompt_mutation, seal_prompt_reason,
                                   seal_prompt_attempt, seal_prompt_max,
                                   goal_statement, prompt_contract,
+                                  repair_candidate_count =
+                                      std::clamp(opt.repair_candidates, 1, 3),
                                   retry_budget = subq_retry::derive_token_budget(
                                       std::max<uint64_t>(opt.context_budget.usable_tokens,
                                                          65'536))](
@@ -4308,13 +4334,25 @@ int run_pipeline_cycle_once(const PipelineCycleOptions& opt, const char* argv0,
                        << " bytes):\n```cpp\n"
                        << bounded_prefix(baseline, repair_caps.file) << "\n```\n";
             }
+            std::vector<cyber::pipeline::SynthesisCandidateInput> cands;
+            for (int candidate_index = 0; candidate_index < repair_candidate_count;
+                 ++candidate_index) {
+            std::string attempt_prompt = prompt.str();
+            if (candidate_index > 0) {
+                attempt_prompt +=
+                    "\nRepair strategy variation " + std::to_string(candidate_index + 1) +
+                    ": try a different fix structure than the previous attempt while "
+                    "fixing the exact diagnostic; do not repeat byte-identical output. "
+                    "Use a different control-flow or expression decomposition that still "
+                    "obeys every hard rule and the output contract above.\n";
+            }
             cyber::fleet::SubqChatOptions opts;
             opts.reasoning_effort = "high";
             opts.max_tokens = repair_max_tokens;
             std::vector<cyber::fleet::SubqMessage> msgs = {
                 {"system",
                  "You are a precise C++ code synthesizer. You emit only compilable code."},
-                {"user", prompt.str()}};
+                {"user", attempt_prompt}};
             const uint64_t call_t0 = cyber::core::now_ns();
             const auto r = sampler(msgs, opts);
             if (r.status != cyber::fleet::SubqStatus::OK) {
@@ -4322,7 +4360,7 @@ int run_pipeline_cycle_once(const PipelineCycleOptions& opt, const char* argv0,
                           << cyber::fleet::subq_status_name(r.status);
                 if (!r.error_message.empty()) std::cerr << ":" << r.error_message;
                 std::cerr << "\n";
-                return std::vector<cyber::pipeline::SynthesisCandidateInput>{};
+                continue;
             }
             /* Same recovery policy as synthesis: content fence -> reasoning
              * fence -> unfenced body -> one bounded retry. */
@@ -4377,24 +4415,26 @@ int run_pipeline_cycle_once(const PipelineCycleOptions& opt, const char* argv0,
             const uint64_t call_t1 = cyber::core::now_ns();
             const bool fenced = r.content.find("```") != std::string::npos;
             std::cerr << subq_retry::attempt_diagnosis(1, r.finish_reason, r.usage, fenced,
-                                                      rec.source, prompt.str().size())
+                                                      rec.source, attempt_prompt.size())
                       << "\n";
             const std::string code = rec.code;
             if (code.empty()) {
                 std::cerr << "cyberd: subq repair failed: " << rec.reason
                           << " (finish=" << r.finish_reason << ")\n";
-                return std::vector<cyber::pipeline::SynthesisCandidateInput>{};
+                continue;
             }
             if (repair_normalizes_to_same(code, previous_body, baseline_body,
                                           noop.noop_previous)) {
                 std::cerr << "cyberd: subq repair rejected: repair-no-change\n";
-                return std::vector<cyber::pipeline::SynthesisCandidateInput>{};
+                continue;
             }
             std::string reasoning = r.reasoning;
             if (reasoning.size() > 4096) reasoning.resize(4096);
             cyber::pipeline::SynthesisCandidateInput cand;
             const std::string actual_model = r.model.empty() ? model : r.model;
-            cand.candidate_id = "subq_repair_" + actual_model + "_r" + std::to_string(repair.round);
+            cand.candidate_id = "subq_repair_" + actual_model + "_c" +
+                                std::to_string(candidate_index + 1) + "_r" +
+                                std::to_string(repair.round);
             cand.think_tokens = {" thinking",
                                  reasoning.empty() ? "(no reasoning returned)" : reasoning,
                                  "</think>"};
@@ -4408,7 +4448,7 @@ int run_pipeline_cycle_once(const PipelineCycleOptions& opt, const char* argv0,
             cand.model_provider     = provider_arm(repair_provider);
             cand.model_name         = actual_model;
             cand.model_task_class   = cyber::pipeline::modelplane::kTaskRepair;
-            cand.model_prompt_text  = prompt.str();
+            cand.model_prompt_text  = attempt_prompt;
             cand.model_response_text =
                 bounded_prefix(r.content, kModelResponseTextCap);
             cand.model_tokens_in    = r.usage.prompt_tokens;
@@ -4419,8 +4459,8 @@ int run_pipeline_cycle_once(const PipelineCycleOptions& opt, const char* argv0,
             cand.model_reasoning_tokens = r.usage.reasoning_tokens;
             cand.fenced                 = fenced;
             cand.recovered              = rec.source != cyber::fleet::SubqRecoverySource::None;
-            std::vector<cyber::pipeline::SynthesisCandidateInput> cands;
             cands.push_back(std::move(cand));
+            }
             return cands;
         };
         /* Per-hole synthesizer for the adaptive decomposition path. When the
@@ -4500,6 +4540,10 @@ int run_pipeline_cycle_once(const PipelineCycleOptions& opt, const char* argv0,
     summary += " cycle=" + std::to_string(opt.cycle_index) + "/" +
                (opt.max_cycles == 0 ? std::string("unbounded")
                                     : std::to_string(opt.max_cycles));
+    summary += " synth_candidates=" +
+               std::to_string(std::clamp(opt.synthesis_candidates, 1, 3)) +
+               " repair_candidates=" +
+               std::to_string(std::clamp(opt.repair_candidates, 1, 3));
 
     const bool receipt_persisted = !res.cycle_receipts.empty();
     const uint64_t ts = cyber::core::now_ns();
@@ -5690,6 +5734,8 @@ void print_usage(std::ostream& out) {
         "                               default 1)\n"
         "  --target FILE --symbol NAME  pipeline target (with --pipeline-cycle)\n"
         "  --offline-synth              deterministic offline synthesizer\n"
+        "  --synthesis-candidates N     synthesis proposals per round (1..3, default 1)\n"
+        "  --repair-candidates N        repair proposals per round (1..3, default 1)\n"
         "  --design-probe               print the offline design pass for --target/--symbol\n"
         "  --model-catalog FILE         escalation model catalog TSV (default\n"
         "                               <harness-root>/config/model_catalog.tsv)\n"
@@ -5915,12 +5961,15 @@ int main(int argc, char** argv) {
     bool        conductor_max_parallel_given = false;
     uint64_t    conductor_wave_nodes = 0;
     bool        conductor_wave_nodes_given = false;
+    /* Exploration coefficient for conductor/head selection; 0 = greedy cut-wire. */
+    double      bandit_exploration = 0.0;
     /* Engineering pool: its own concurrency, shared by conductor and pipeline. */
     uint64_t    engineering_workers = 4;
     /* Research/planning first: ingest lifetime sessions, fold shared memory,
      * project the repo, and write the architecture plan ledger before any
      * engineering work is dispatched. */
     bool        research_phase = true;
+    bool        research_validate_plan_targets = false;
     uint64_t    research_max_sources = 0;
     uint64_t    research_max_ideation = 0; /* 0 = unbounded default */
     uint64_t    mag_flow_max_files = 0;     /* 0 = all source files */
@@ -5946,6 +5995,10 @@ int main(int argc, char** argv) {
     uint64_t    pipeline_max_cycles = 1;
     /* Explicit request for the deterministic offline synthesizer. */
     bool        pipeline_offline_synth = false;
+    /* Multi-candidate synthesis/repair fan-out (clamped to [1, 3]). Default 1
+     * preserves the historical single-completion behavior. */
+    int         pipeline_synthesis_candidates = 1;
+    int         pipeline_repair_candidates    = 1;
 
     /* Multi-project mode. Every project owns its own ledger, goal store,
      * control DB, telemetry ring and workspace attachment; the registry is a
@@ -6046,6 +6099,19 @@ int main(int argc, char** argv) {
             engineering_workers = std::stoull(argv[++i]);
         } else if (arg == "--no-research-phase") {
             research_phase = false;
+        } else if (arg == "--research-validate-plan-targets") {
+            research_validate_plan_targets = true;
+        } else if (arg == "--bandit-exploration" && i + 1 < argc) {
+            const std::string value = argv[++i];
+            char* end = nullptr;
+            const double parsed = std::strtod(value.c_str(), &end);
+            if (end == value.c_str() || end == nullptr || *end != '\0' ||
+                !std::isfinite(parsed) || parsed < 0.0) {
+                std::cerr << "cyberd: NODATA:bad-arg:--bandit-exploration:" << value
+                          << " (expected a non-negative finite number)\n";
+                return 2;
+            }
+            bandit_exploration = parsed;
         } else if (arg == "--research-max-sources" && i + 1 < argc) {
             research_max_sources = std::stoull(argv[++i]);
         } else if (arg == "--research-max-ideation" && i + 1 < argc) {
@@ -6086,6 +6152,28 @@ int main(int argc, char** argv) {
         } else if (arg == "--offline-synth") {
             pipeline_offline_synth = true;
             pipeline_provider     = "offline";
+        } else if (arg == "--synthesis-candidates" || arg == "--repair-candidates") {
+            const bool  is_synthesis = arg == "--synthesis-candidates";
+            const char* flag_name    = is_synthesis ? "--synthesis-candidates"
+                                                    : "--repair-candidates";
+            if (i + 1 >= argc) {
+                std::cerr << "cyberd: NODATA:bad-arg:" << flag_name
+                          << ":missing-value (expected an integer clamped to 1..3)\n";
+                return 2;
+            }
+            const std::string value = argv[++i];
+            int               parsed = 0;
+            const auto conv = std::from_chars(value.data(), value.data() + value.size(),
+                                              parsed);
+            if (value.empty() || conv.ec != std::errc{} ||
+                conv.ptr != value.data() + value.size()) {
+                std::cerr << "cyberd: NODATA:bad-arg:" << flag_name << ":" << value
+                          << " (expected an integer clamped to 1..3)\n";
+                return 2;
+            }
+            const int clamped = std::clamp(parsed, 1, 3);
+            if (is_synthesis) pipeline_synthesis_candidates = clamped;
+            else pipeline_repair_candidates = clamped;
         } else if (arg == "--model" && i + 1 < argc) {
             pipeline_model = argv[++i];
         } else if (arg == "--compile-cmd" && i + 1 < argc) {
@@ -6726,6 +6814,7 @@ int main(int argc, char** argv) {
         ropts.max_ideation_candidates =
             static_cast<std::size_t>(research_max_ideation);
         ropts.max_mag_symbols = static_cast<std::size_t>(workspace_max_symbols);
+        ropts.validate_plan_targets = research_validate_plan_targets;
         /* Workspace plans are EVIDENCE for the architecture, rights-gated by
          * the corpus scanner; the proposed rows stay harness-scoped. */
         ropts.corpus_dir = meta_corpus_dir;
@@ -7591,6 +7680,8 @@ int main(int argc, char** argv) {
             opt.allow_no_oracle = allow_no_oracle;
             opt.exploratory     = exploratory;
             opt.offline_synth   = pipeline_offline_synth;
+            opt.synthesis_candidates = pipeline_synthesis_candidates;
+            opt.repair_candidates    = pipeline_repair_candidates;
             opt.db_path         = db_path;
             opt.shm_path        = shm_path;
             opt.repo_root       = repo_root;
@@ -7824,9 +7915,16 @@ int main(int argc, char** argv) {
                 const cyber::oracle::OracleOptions meta_oracle =
                     build_target_oracle_options(repo_root, meta_build_dir);
                 orch.set_oracle_options(meta_oracle);
+                /* Ground plan targets against the target repo root, not the
+                 * daemon cwd; this also fixes amendment add/retarget checks
+                 * when --repo points at cyber-llama. */
+                orch.set_target_validation_root(repo_root);
+                orch.set_bandit_config(cyber::meta::BanditConfig{bandit_exploration, 0});
                 std::cout << "meta_oracle repo_root=" << meta_oracle.repo_root
                           << " build_dir=" << meta_oracle.build_dir
-                          << " scratch=" << meta_oracle.scratch_dir << "\n";
+                          << " scratch=" << meta_oracle.scratch_dir
+                          << " target_validation=1 exploration=" << bandit_exploration
+                          << "\n";
             }
             /* Companion frontier.db WAL store (Plans 32-39) attached to the
              * MetaOrchestrator so govern_homeostasis() persists snapshots and
@@ -9002,6 +9100,8 @@ int main(int argc, char** argv) {
             opt.allow_no_oracle = allow_no_oracle;
             opt.exploratory     = exploratory;
             opt.offline_synth   = pipeline_offline_synth;
+            opt.synthesis_candidates = pipeline_synthesis_candidates;
+            opt.repair_candidates    = pipeline_repair_candidates;
             opt.db_path         = db_path;
             opt.shm_path        = shm_path;
             opt.repo_root       = repo_root;

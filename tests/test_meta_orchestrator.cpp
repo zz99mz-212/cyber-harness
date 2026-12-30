@@ -1540,6 +1540,497 @@ bool case_bor_tool_shortlist() {
     return g_failures == before;
 }
 
+/* Campaign-mode conductor: target validation root, difficulty-aware waves,
+ * self-generation (ideation + MAG mining), and the experiment journal. */
+bool case_campaign_conductor() {
+    namespace fs = std::filesystem;
+    using namespace cyber::arch;
+    const int before = g_failures;
+    const fs::path base = scratch("meta_campaign_conductor");
+    std::error_code ec;
+    fs::remove_all(base, ec);
+    fs::create_directories(base / "src", ec);
+    const auto write_file = [](const fs::path& p, const std::string& text) {
+        std::error_code wec;
+        std::filesystem::create_directories(p.parent_path(), wec);
+        std::ofstream out(p, std::ios::binary | std::ios::trunc);
+        out << text;
+    };
+    const auto tooling = [](Goal& g) {
+        g.compile_cmd = "g++ -std=c++23 -fsyntax-only {SRC}";
+    };
+    const auto synced_item = [](const std::string& id, const Goal& g) {
+        WorkItem w = item(id, g.id);
+        w.target_file = g.target_file;
+        w.target_symbol = g.target_symbol;
+        w.statement = g.statement;
+        w.owning_plan = g.owning_plan;
+        w.master_plane = g.master_plane;
+        w.compile_cmd = g.compile_cmd;
+        w.test_cmd = g.test_cmd;
+        w.bench_cmd = g.bench_cmd;
+        return w;
+    };
+    const auto has_ledger = [](const MetaOrchestrator& o, const std::string& needle,
+                               const std::string& also = {}) {
+        for (const std::string& line : o.ledger()) {
+            if (line.find(needle) == std::string::npos) continue;
+            if (also.empty() || line.find(also) != std::string::npos) return true;
+        }
+        return false;
+    };
+
+    /* A. Target validation root retires a missing-target goal, excludes its
+     * plan item with a typed reason, never runs it, and still runs the valid
+     * target. */
+    {
+        const fs::path root = base / "validation";
+        write_file(root / "src" / "real.cpp", "int real_fn(int x) { return x + 1; }\n");
+        WorldState s;
+        Goal good = goal("g-real");
+        good.target_file = "src/real.cpp";
+        good.target_symbol = "real_fn";
+        tooling(good);
+        Goal bad = goal("g-missing");
+        bad.target_file = "src/missing.cpp";
+        bad.target_symbol = "missing_fn";
+        tooling(bad);
+        s.goals = {good, bad};
+        s.queue = {synced_item("w-real", good), synced_item("w-missing", bad)};
+
+        MetaOrchestrator o;
+        o.set_target_validation_root(root.string());
+        ConductorDagLimits limits;
+        limits.max_nodes = 8;
+        limits.max_parallel = 1;
+        o.set_conductor_dag(true, (root / "validation.db").string(), limits);
+        std::vector<std::string> ran;
+        const MetaDecision d = o.run_once(s, [&](const WorkItem& w) {
+            ran.push_back(w.id);
+            MetaCycleOutcome out;
+            out.sealed = true;
+            out.receipt_sha = "validation-receipt-" + w.id;
+            return out;
+        });
+        check(d.reason.rfind("conductor-dag", 0) == 0,
+              "validation run reports the conductor DAG");
+        check(contains(ran, "w-real"), "a valid target still executes");
+        check(!contains(ran, "w-missing"),
+              "a missing target never reaches the runner");
+        bool bad_retired = false;
+        bool typed_retire = false;
+        for (const Goal& g : s.goals) {
+            if (g.id == "g-missing") {
+                bad_retired = g.state == GoalState::Retired;
+                typed_retire =
+                    g.retire_reason == "NODATA:target-file-missing:src/missing.cpp";
+            }
+        }
+        check(bad_retired, "the missing-target goal is retired by amendment");
+        check(typed_retire, "the retirement carries the typed missing-target reason");
+        bool typed_exclusion = false;
+        if (d.release.has_value()) {
+            check(d.plan_ready, "the plan stays valid after target exclusion");
+            for (const std::string& ex : d.release->exclusions) {
+                if (ex.rfind("excluded:NODATA:target-file-missing:", 0) == 0 &&
+                    ex.find("w-missing") != std::string::npos) {
+                    typed_exclusion = true;
+                }
+            }
+        }
+        check(typed_exclusion, "the missing target is excluded with a typed receipt");
+    }
+
+    /* B. Difficulty-aware portfolio: wave cap, easy-item inclusion, module
+     * diversity across duplicated modules. */
+    {
+        const fs::path root = base / "portfolio";
+        for (const char* file : {"src/easy/e.cpp", "src/dup/a.cpp", "src/dup/b.cpp",
+                                 "src/other/o.cpp"}) {
+            write_file(root / file, "int fn() { return 1; }\n");
+        }
+        WorldState s;
+        Goal easy = goal("g-easy");
+        easy.target_file = "src/easy/e.cpp";
+        easy.target_symbol = "easy_fn";
+        tooling(easy);
+        easy.test_cmd = "make test";
+        Goal dup1 = goal("g-dup1");
+        dup1.target_file = "src/dup/a.cpp";
+        dup1.target_symbol = "dup_a";
+        tooling(dup1);
+        dup1.test_cmd.clear();
+        Goal dup2 = goal("g-dup2");
+        dup2.target_file = "src/dup/b.cpp";
+        dup2.target_symbol = "dup_b";
+        tooling(dup2);
+        dup2.test_cmd.clear();
+        Goal other = goal("g-other");
+        other.target_file = "src/other/o.cpp";
+        other.target_symbol = "other_fn";
+        tooling(other);
+        other.test_cmd.clear();
+        s.goals = {easy, dup1, dup2, other};
+        s.queue = {synced_item("w-easy", easy), synced_item("w-dup1", dup1),
+                   synced_item("w-dup2", dup2), synced_item("w-other", other)};
+
+        MetaOrchestrator o;
+        o.set_target_validation_root(root.string());
+        ConductorDagLimits limits;
+        limits.max_nodes = 8;
+        limits.max_parallel = 1;
+        limits.wave_nodes = 3;
+        o.set_conductor_dag(true, (root / "portfolio.db").string(), limits);
+        std::vector<std::string> ran;
+        const MetaDecision d = o.run_once(s, [&](const WorkItem& w) {
+            ran.push_back(w.id);
+            MetaCycleOutcome out;
+            out.sealed = true;
+            out.receipt_sha = "portfolio-" + w.id;
+            return out;
+        });
+        check(d.reason.find("wave=") != std::string::npos,
+              "the portfolio wave records its bound");
+        check(ran.size() <= 3, "the wave honors wave_nodes");
+        check(contains(ran, "w-easy"), "an easy/high-probability item is included");
+        check(!(contains(ran, "w-dup1") && contains(ran, "w-dup2")),
+              "duplicate-module items are not both picked while an alternative exists");
+    }
+
+    /* C. Blocked items are excluded even from dependencies; a dependent runs
+     * only after its dependency is settled. */
+    {
+        const fs::path root = base / "waves";
+        for (const char* file : {"src/dep/a.cpp", "src/dep/b.cpp", "src/dep/d.cpp",
+                                 "src/dep/e.cpp"}) {
+            write_file(root / file, "int fn() { return 1; }\n");
+        }
+        WorldState s;
+        Goal ga = goal("g-a");
+        ga.target_file = "src/dep/a.cpp";
+        ga.target_symbol = "a_fn";
+        tooling(ga);
+        Goal gb = goal("g-b");
+        gb.target_file = "src/dep/b.cpp";
+        gb.target_symbol = "b_fn";
+        tooling(gb);
+        Goal gd = goal("g-d");
+        gd.target_file = "src/dep/d.cpp";
+        gd.target_symbol = "d_fn";
+        tooling(gd);
+        Goal ge = goal("g-e");
+        ge.target_file = "src/dep/e.cpp";
+        ge.target_symbol = "e_fn";
+        tooling(ge);
+        s.goals = {ga, gb, gd, ge};
+        s.queue = {synced_item("w-a", ga), synced_item("w-b", gb),
+                   synced_item("w-d", gd), synced_item("w-e", ge)};
+
+        ReleasePlan plan;
+        plan.release_id = "release:vtest";
+        plan.version = 1;
+        plan.validated = true;
+        plan.plan_sha256 = "manual-plan-sha";
+        const auto plan_item = [](const std::string& id, const Goal& g) {
+            PlanItem it;
+            it.id = id;
+            it.goal_id = g.id;
+            it.target_file = g.target_file;
+            it.target_symbol = g.target_symbol;
+            it.compile_cmd = g.compile_cmd;
+            it.test_cmd = g.test_cmd;
+            it.bench_cmd = g.bench_cmd;
+            it.expected_gate = "P7_SEAL+compile";
+            return it;
+        };
+        PlanItem a = plan_item("pi:a", ga);
+        PlanItem b = plan_item("pi:b", gb);
+        b.state = "blocked";
+        PlanItem d_item = plan_item("pi:d", gd);
+        d_item.depends_on = {"pi:a"};
+        PlanItem e_item = plan_item("pi:e", ge);
+        plan.items = {a, b, d_item, e_item};
+        s.release_plan = plan;
+
+        const fs::path db = root / "waves.db";
+        ConductorDagLimits limits;
+        limits.max_nodes = 8;
+        limits.max_parallel = 1;
+        limits.wave_nodes = 2;
+        MetaOrchestrator o1;
+        o1.set_target_validation_root(root.string());
+        o1.set_conductor_dag(true, db.string(), limits);
+        std::vector<std::string> ran1;
+        (void)o1.run_once(s, [&](const WorkItem& w) {
+            ran1.push_back(w.id);
+            MetaCycleOutcome out;
+            out.sealed = true;
+            out.receipt_sha = "wave1-" + w.id;
+            return out;
+        });
+        check(contains(ran1, "w-a") && contains(ran1, "w-e"),
+              "wave one runs the ready items");
+        check(!contains(ran1, "w-b"), "a blocked plan item is not re-run");
+        check(!contains(ran1, "w-d"),
+              "a dependent item waits for its unsettled dependency");
+
+        MetaOrchestrator o2;
+        o2.set_target_validation_root(root.string());
+        o2.set_conductor_dag(true, (root / "waves2.db").string(), limits);
+        std::vector<std::string> ran2;
+        (void)o2.run_once(s, [&](const WorkItem& w) {
+            ran2.push_back(w.id);
+            MetaCycleOutcome out;
+            out.sealed = true;
+            out.receipt_sha = "wave2-" + w.id;
+            return out;
+        });
+        check(contains(ran2, "w-d"),
+              "the dependent runs once its dependency is settled");
+        check(!contains(ran2, "w-b"), "the blocked item stays excluded");
+    }
+
+    /* D. Exploration arm preference: an untried module arm beats a repeatedly
+     * failed arm deterministically. */
+    {
+        const auto fixture = [&](const fs::path& root) {
+            write_file(root / "src" / "arm_a" / "a.cpp", "int a() { return 1; }\n");
+            write_file(root / "src" / "arm_b" / "b.cpp", "int b() { return 1; }\n");
+            WorldState s;
+            Goal ga = goal("g-arm-a");
+            ga.target_file = "src/arm_a/a.cpp";
+            ga.target_symbol = "arm_a";
+            tooling(ga);
+            ga.test_cmd.clear();
+            Goal gb = goal("g-arm-b");
+            gb.target_file = "src/arm_b/b.cpp";
+            gb.target_symbol = "arm_b";
+            tooling(gb);
+            gb.test_cmd.clear();
+            s.goals = {ga, gb};
+            s.queue = {synced_item("w-arm-a", ga), synced_item("w-arm-b", gb)};
+            s.bandit.arms["module:src/arm_a"] = BanditArm{5, 0.0};
+            s.bandit.total_pulls = 5;
+            return s;
+        };
+        const fs::path root = base / "explore";
+        const auto run = [&]() {
+            WorldState s = fixture(root);
+            MetaOrchestrator o;
+            o.set_target_validation_root(root.string());
+            BanditConfig cfg;
+            cfg.exploration = 2.0;
+            cfg.seed = 7;
+            o.set_bandit_config(cfg);
+            ConductorDagLimits limits;
+            limits.max_nodes = 8;
+            limits.max_parallel = 1;
+            limits.wave_nodes = 1;
+            o.set_conductor_dag(true, (root / "explore.db").string(), limits);
+            std::vector<std::string> ran;
+            (void)o.run_once(s, [&](const WorkItem& w) {
+                ran.push_back(w.id);
+                MetaCycleOutcome out;
+                out.sealed = true;
+                out.receipt_sha = "explore-" + w.id;
+                return out;
+            });
+            return ran;
+        };
+        const std::vector<std::string> first = run();
+        const std::vector<std::string> second = run();
+        check(!first.empty() && first.front() == "w-arm-b",
+              "the untried module arm is preferred over the failed arm");
+        check(first == second, "the exploration wave choice is deterministic");
+    }
+
+    /* E. Conductor self-generation: MAG gap mining creates bounded goals/work
+     * for existing targets only and records a ledger line. */
+    {
+        const fs::path root = base / "mining";
+        write_file(root / "src" / "base.cpp", "int base_fn() { return 1; }\n");
+        for (const char* file : {"src/mag0.cpp", "src/mag1.cpp", "src/mag2.cpp"}) {
+            write_file(root / file, "int mag_fn() { return 1; }\n");
+        }
+        MacroArchGraph mag;
+        add_mag_node(mag, "req:missing", NodeKind::Requirement, EvidenceState::Reachable,
+                     "src/missing_mag.cpp", "sym_missing");
+        add_mag_node(mag, "req:real0", NodeKind::Requirement, EvidenceState::Reachable,
+                     "src/mag0.cpp", "sym0");
+        add_mag_node(mag, "req:real1", NodeKind::Requirement, EvidenceState::Reachable,
+                     "src/mag1.cpp", "sym1");
+        add_mag_node(mag, "req:real2", NodeKind::Requirement, EvidenceState::Reachable,
+                     "src/mag2.cpp", "sym2");
+        WorldState s;
+        Goal base_goal = goal("g-base");
+        base_goal.target_file = "src/base.cpp";
+        base_goal.target_symbol = "base_fn";
+        base_goal.owning_plan = "07";
+        base_goal.master_plane = "L4";
+        tooling(base_goal);
+        base_goal.test_cmd.clear();
+        base_goal.bench_cmd.clear();
+        s.goals = {base_goal};
+        s.queue = {synced_item("w-base", base_goal)};
+
+        MetaOrchestrator o;
+        o.set_target_validation_root(root.string());
+        ConductorDagLimits limits;
+        limits.max_nodes = 8;
+        limits.max_parallel = 1;
+        o.set_conductor_dag(true, (root / "mining.db").string(), limits);
+        int runner_calls = 0;
+        (void)o.run_once(
+            s, [&](const WorkItem&) {
+                ++runner_calls;
+                MetaCycleOutcome out;
+                out.sealed = true;
+                out.receipt_sha = "mining-receipt";
+                return out;
+            },
+            {}, &mag, 800);
+        std::size_t mined_goals = 0;
+        bool missing_goal = false;
+        for (const Goal& g : s.goals) {
+            if (g.id == "goal:mag:req:missing") missing_goal = true;
+            if (g.id == "goal:mag:req:real0" || g.id == "goal:mag:req:real1" ||
+                g.id == "goal:mag:req:real2") {
+                ++mined_goals;
+                check(fs::is_regular_file(root / g.target_file),
+                      "a mined goal target exists under the validation root");
+            }
+        }
+        check(mined_goals >= 1 && mined_goals <= 2,
+              "conductor MAG mining creates a bounded number of goals");
+        check(!missing_goal, "no goal is minted for a missing MAG target file");
+        bool mined_work = false;
+        for (const WorkItem& w : s.queue) {
+            if (w.id == "w:goal:mag:req:real0") mined_work = true;
+        }
+        check(mined_work, "a mined goal carries a work item");
+        check(has_ledger(o, "\"mag_goal_mining\"", "goal:mag:req:real0"),
+              "mag_goal_mining ledger line names created goals");
+        check(has_ledger(o, "\"mag_goal_mining\"", "target-file-missing"),
+              "mag_goal_mining records the skipped missing target");
+        check(runner_calls >= 1, "the conductor still executes after mining");
+    }
+
+    /* F. Campaign ideation in conductor mode applies valid targets, rejects
+     * missing ones, and records a bounded campaign_ideation line. */
+    {
+        const fs::path root = base / "ideation";
+        write_file(root / "src" / "base.cpp", "int base_fn() { return 1; }\n");
+        write_file(root / "src" / "idea.cpp", "int idea_fn() { return 1; }\n");
+        WorldState s;
+        Goal base_goal = goal("g-base");
+        base_goal.target_file = "src/base.cpp";
+        base_goal.target_symbol = "base_fn";
+        base_goal.owning_plan = "07";
+        base_goal.master_plane = "L4";
+        tooling(base_goal);
+        base_goal.test_cmd.clear();
+        base_goal.bench_cmd.clear();
+        s.goals = {base_goal};
+        s.queue = {synced_item("w-base", base_goal)};
+
+        std::vector<cyber::invent::Seed> seeds;
+        cyber::invent::Seed good_seed;
+        good_seed.id = "seed:idea-existing";
+        good_seed.kind = "gap";
+        good_seed.text = "close the conductor gap on an existing file";
+        good_seed.target_file = "src/idea.cpp";
+        good_seed.target_symbol = "idea_fn";
+        good_seed.scale = cyber::invent::Scale::Symbol;
+        good_seed.plane = "L4";
+        good_seed.plan = "07";
+        good_seed.weight = 3;
+        seeds.push_back(good_seed);
+        cyber::invent::Seed bad_seed = good_seed;
+        bad_seed.id = "seed:idea-missing";
+        bad_seed.text = "close the conductor gap on a missing file";
+        bad_seed.target_file = "src/missing_idea.cpp";
+        bad_seed.target_symbol = "missing_idea_fn";
+        seeds.push_back(bad_seed);
+        std::vector<std::string> sigs{"07|section|the conductor stays pure"};
+
+        MetaOrchestrator o;
+        o.set_target_validation_root(root.string());
+        ConductorDagLimits limits;
+        limits.max_nodes = 8;
+        limits.max_parallel = 1;
+        o.set_conductor_dag(true, (root / "ideation.db").string(), limits);
+        (void)o.run_once(
+            s, [](const WorkItem&) { return MetaCycleOutcome{}; }, {},
+            nullptr, 800, &seeds, &sigs);
+        bool valid_added = false;
+        bool missing_added = false;
+        for (const Goal& g : s.goals) {
+            if (g.target_file == "src/idea.cpp") valid_added = true;
+            if (g.target_file == "src/missing_idea.cpp") missing_added = true;
+        }
+        check(valid_added, "conductor campaign ideation adds a valid new goal");
+        check(!missing_added,
+              "campaign ideation cannot add a goal with a missing target");
+        check(has_ledger(o, "\"campaign_ideation\""),
+              "campaign ideation appends a bounded ledger line");
+    }
+
+    /* G. Experiment journal: one bounded line per conductor pipeline attempt. */
+    {
+        const fs::path root = base / "journal";
+        write_file(root / "src" / "exp.cpp", "int exp_fn() { return 1; }\n");
+        WorldState s;
+        Goal g = goal("g-exp");
+        g.target_file = "src/exp.cpp";
+        g.target_symbol = "exp_fn";
+        tooling(g);
+        g.test_cmd.clear();
+        g.bench_cmd.clear();
+        s.goals = {g};
+        s.queue = {synced_item("w-exp", g)};
+        MetaOrchestrator o;
+        o.set_target_validation_root(root.string());
+        ConductorDagLimits limits;
+        limits.max_nodes = 8;
+        limits.max_parallel = 1;
+        o.set_conductor_dag(true, (root / "journal.db").string(), limits);
+        const std::string long_reason =
+            "NODATA:compile-failed [diag=x]\nline two " + std::string(400, 'x');
+        (void)o.run_once(s, [&](const WorkItem&) {
+            MetaCycleOutcome out;
+            out.sealed = false;
+            out.reason = long_reason;
+            return out;
+        });
+        bool found = false;
+        for (const std::string& line : o.ledger()) {
+            if (line.find("\"experiment\"") == std::string::npos) continue;
+            found = true;
+            check(line.find("\"work_id\":\"w-exp\"") != std::string::npos,
+                  "experiment line names the work item");
+            check(line.find("\"goal_id\":\"g-exp\"") != std::string::npos,
+                  "experiment line names the goal");
+            check(line.find("\"target_file\":\"src/exp.cpp\"") != std::string::npos,
+                  "experiment line records target_file");
+            check(line.find("\"target_symbol\":\"exp_fn\"") != std::string::npos,
+                  "experiment line records target_symbol");
+            check(line.find("\"sealed\":0") != std::string::npos,
+                  "experiment line records the sealed flag");
+            check(line.find("\"failure_class\":\"") != std::string::npos,
+                  "experiment line records the failure class");
+            check(line.find("\"reason\":\"") != std::string::npos,
+                  "experiment line records a bounded reason");
+            check(line.find('\n') == std::string::npos,
+                  "experiment line strips newlines");
+            check(line.size() < 1200, "experiment line stays bounded");
+        }
+        check(found, "a conductor pipeline outcome appends an experiment line");
+    }
+
+    fs::remove_all(base, ec);
+    return g_failures == before;
+}
+
 int main(int argc, char** argv) {
     const std::filesystem::path exe_dir =
         std::filesystem::path(argv[0]).parent_path();
@@ -2819,7 +3310,7 @@ int main(int argc, char** argv) {
         check(created.size() == 2, "at most two goals are created per cycle");
 
         WorldState full;
-        for (int i = 0; i < 64; ++i) {
+        for (int i = 0; i < 256; ++i) {
             full.goals.push_back(goal("g" + std::to_string(i)));
         }
         const auto none = o.mine_goals_from_mag(full, mag);
@@ -6958,6 +7449,9 @@ int main(int argc, char** argv) {
 
     /* Opt-in workflow tick dispatch used by cyberd. */
     (void)case_workflow_tick_dispatch();
+
+    /* Campaign-mode conductor exploration, validation and self-generation. */
+    (void)case_campaign_conductor();
 
     /* A failing check must fail the process: g_failures is the only verdict,
      * and "all checks passed" is printed only when it is zero. */

@@ -86,6 +86,13 @@ std::string json_number(double v) {
     return std::string(buf);
 }
 
+bool target_file_is_regular_under(const std::string& root, const std::string& rel);
+bool target_file_size_at_most(const std::string& root, const std::string& rel,
+                              std::uintmax_t cap);
+bool validation_target_exists(const std::string& validation_root,
+                              const std::string& fallback_root,
+                              const std::string& rel);
+
 /* --- MAG -> FCE context -------------------------------------------------- */
 
 std::string attr_value(const Node& n, const char* key) {
@@ -3059,6 +3066,10 @@ void MetaOrchestrator::set_conductor_dag(bool enabled, std::string state_db,
     conductor_limits_ = limits;
 }
 
+void MetaOrchestrator::set_target_validation_root(std::string root) {
+    target_validation_root_ = std::move(root);
+}
+
 void MetaOrchestrator::enqueue_conductor_node(ConductorNodeSpec node) {
     if (node.id.empty()) {
         node.id = std::string("cn:") + conductor_node_kind_name(node.kind) +
@@ -3795,11 +3806,17 @@ std::vector<GoalPlanStep> MetaOrchestrator::expand_goal_plans(WorldState& state)
 }
 
 std::vector<std::string> MetaOrchestrator::mine_goals_from_mag(
-    WorldState& state, const cyber::arch::MacroArchGraph& mag) {
+    WorldState& state, const cyber::arch::MacroArchGraph& mag,
+    std::vector<std::string>* notes) {
     constexpr size_t kMaxNewPerCycle = 2;
-    constexpr size_t kMaxGoals = 64;
+    constexpr size_t kMaxGoals = 256;
     std::vector<std::string> created;
-    if (state.goals.size() >= kMaxGoals) return created;
+    if (state.goals.size() >= kMaxGoals) {
+        if (notes != nullptr) {
+            notes->push_back("NODATA:mag-goal-cap:" + std::to_string(kMaxGoals));
+        }
+        return created;
+    }
 
     std::set<std::string> contradicts_endpoints;
     for (const Edge* e : mag.edges()) {
@@ -3825,6 +3842,15 @@ std::vector<std::string> MetaOrchestrator::mine_goals_from_mag(
         /* Never mint a goal for harness scratch: those files are rewritten
          * underneath the goal and can only refuse at P0. */
         if (!t.file.empty() && cyber::gaps::is_transient_scratch_path(t.file)) continue;
+        /* Target validation root: a MAG gap pointing at a missing file cannot
+         * be grounded, so it is skipped with a typed note. */
+        if (!target_validation_root_.empty() &&
+            !target_file_is_regular_under(target_validation_root_, t.file)) {
+            if (notes != nullptr) {
+                notes->push_back("skipped:target-file-missing:" + n->id + ":" + t.file);
+            }
+            continue;
+        }
 
         std::string gap;
         if (contradicts_endpoints.contains(n->id)) {
@@ -3855,7 +3881,12 @@ std::vector<std::string> MetaOrchestrator::mine_goals_from_mag(
                 if (same_signature(w, t.file, t.symbol)) { duplicate = true; break; }
             }
         }
-        if (duplicate) continue;
+        if (duplicate) {
+            if (notes != nullptr) {
+                notes->push_back("skipped:duplicate-signature:" + n->id);
+            }
+            continue;
+        }
 
         const uint64_t now = cyber::core::now_ns();
         Goal g;
@@ -4777,6 +4808,102 @@ std::string repair_directive_for_reason(const std::string& reason) {
 
 namespace {
 
+std::string plan_digest_body_json(const ReleasePlan& plan);
+
+/* Resolve a target path against the opt-in validation root. A relative path
+ * is rooted at `root`; an absolute path is used as-is. Existence is a regular
+ * file check, never a directory or dangling symlink. */
+bool target_file_is_regular_under(const std::string& root, const std::string& rel) {
+    if (rel.empty()) return false;
+    std::error_code ec;
+    std::filesystem::path p(rel);
+    if (p.is_relative()) p = std::filesystem::path(root) / p;
+    return std::filesystem::is_regular_file(p, ec) && !ec;
+}
+
+bool target_file_size_at_most(const std::string& root, const std::string& rel,
+                              std::uintmax_t cap) {
+    if (rel.empty()) return false;
+    std::error_code ec;
+    std::filesystem::path p(rel);
+    if (p.is_relative()) p = std::filesystem::path(root) / p;
+    if (!std::filesystem::is_regular_file(p, ec) || ec) return false;
+    const std::uintmax_t size = std::filesystem::file_size(p, ec);
+    return !ec && size <= cap;
+}
+
+bool validation_target_exists(const std::string& validation_root,
+                              const std::string& fallback_root,
+                              const std::string& rel) {
+    if (!validation_root.empty()) return target_file_is_regular_under(validation_root, rel);
+    if (rel.empty()) return false;
+    std::error_code ec;
+    std::filesystem::path p(rel);
+    if (p.is_relative()) p = std::filesystem::path(fallback_root) / p;
+    return std::filesystem::exists(p, ec) && !ec;
+}
+
+/* Exclude plan items whose non-empty target file does not exist as a regular
+ * file under `root`. The exclusion is typed and the plan stays valid: removed
+ * items never leave dangling dependency ids behind, and the digest is updated. */
+void exclude_missing_target_plan_items(ReleasePlan& plan, const std::string& root) {
+    if (root.empty()) return;
+    std::set<std::string> removed;
+    std::vector<PlanItem> kept;
+    kept.reserve(plan.items.size());
+    for (PlanItem& it : plan.items) {
+        if (!it.target_file.empty() &&
+            !target_file_is_regular_under(root, it.target_file)) {
+            plan.exclusions.push_back("excluded:NODATA:target-file-missing:" + it.id);
+            plan.excluded_items.push_back(it);
+            removed.insert(it.id);
+            continue;
+        }
+        kept.push_back(std::move(it));
+    }
+    if (removed.empty()) {
+        plan.items = std::move(kept);
+        return;
+    }
+    for (PlanItem& it : kept) {
+        std::vector<std::string> deps;
+        for (const std::string& dep : it.depends_on) {
+            if (!removed.contains(dep)) deps.push_back(dep);
+        }
+        it.depends_on = std::move(deps);
+    }
+    plan.items = std::move(kept);
+    plan.plan_sha256 = cyber::core::sha256_hex(plan_digest_body_json(plan));
+}
+
+/* Single-line bounded reason for journal lines. Newlines are folded to spaces
+ * and the result is capped; no prompt text or secret is ever copied. */
+std::string bounded_journal_text(const std::string& in, std::size_t cap) {
+    std::string out;
+    out.reserve(std::min(in.size(), cap));
+    bool last_space = false;
+    for (char c : in) {
+        if (out.size() >= cap) break;
+        char ch = c;
+        if (ch == '\n' || ch == '\r' || ch == '\t') ch = ' ';
+        if (ch == ' ') {
+            if (last_space) continue;
+            last_space = true;
+        } else {
+            last_space = false;
+        }
+        out.push_back(ch);
+    }
+    const std::string marker = "...[truncated]";
+    if (in.size() > cap && cap >= marker.size()) {
+        if (out.size() > cap - marker.size()) out.resize(cap - marker.size());
+        out += marker;
+    } else if (out.size() > cap) {
+        out.resize(cap);
+    }
+    return out;
+}
+
 /* W7 cross-session sync + ArchitectureLedgerBridge.  Declared here and
  * defined after GoalStore (they use its SQL helpers). */
 struct LedgerBridgeStats {
@@ -5015,6 +5142,93 @@ MetaDecision MetaOrchestrator::run_once(WorldState& state, const CycleRunner& ru
         }
     }
 
+    /* Conductor-mode self-generation: bounded campaign ideation and MAG gap
+     * mining run on a fixed cadence BEFORE the release plan is compiled so new
+     * goals join this cycle's plan. Both paths obey the same target-validation
+     * root, duplicate-signature checks and amendment invariants as any other
+     * goal source. */
+    if (conductor_enabled_ && (state.cycles_used % 4 == 0)) {
+        if (mag != nullptr) {
+            std::vector<std::string> mining_notes;
+            const std::vector<std::string> mined =
+                mine_goals_from_mag(state, *mag, &mining_notes);
+            std::string line = "created=" + join_ids(mined);
+            if (mined.empty()) line += "NODATA:no-mag-goal-created";
+            std::size_t noted = 0;
+            for (const std::string& note : mining_notes) {
+                if (noted >= 8) break;
+                line += ";" + note;
+                ++noted;
+            }
+            if (mining_notes.size() > noted) {
+                line += ";NODATA:notes-truncated:" +
+                        std::to_string(mining_notes.size() - noted);
+            }
+            append_ledger_line("\"mag_goal_mining\":\"" +
+                               json_escape(bounded_journal_text(line, 1024)) + "\"");
+            if (!mined.empty()) state.release_plan.reset();
+        }
+        if (ideation_seeds != nullptr && !ideation_seeds->empty()) {
+            std::vector<cyber::invent::Seed> seeds = *ideation_seeds;
+            std::sort(seeds.begin(), seeds.end(),
+                      [](const cyber::invent::Seed& a, const cyber::invent::Seed& b) {
+                          return a.id < b.id;
+                      });
+            seeds.erase(std::unique(seeds.begin(), seeds.end(),
+                                    [](const cyber::invent::Seed& a,
+                                       const cyber::invent::Seed& b) {
+                                        return a.id == b.id;
+                                    }),
+                        seeds.end());
+            const std::size_t invent_budget =
+                ideation_seed_budget(context_token_budget);
+            std::string budget_receipt = cap_ideation_seeds(&seeds, invent_budget);
+            const std::size_t seed_count = seeds.size();
+            std::size_t candidate_count = 0;
+            std::vector<std::string> applied;
+            std::string ideation_state;
+            if (seeds.empty()) {
+                ideation_state = "NODATA:no-ideation-seeds";
+            } else {
+                const std::vector<std::string> empty_sigs;
+                const std::vector<std::string>& sigs =
+                    ideation_plan_signatures != nullptr ? *ideation_plan_signatures
+                                                        : empty_sigs;
+                std::string invent_nodata;
+                const std::vector<cyber::invent::Candidate> candidates =
+                    cyber::invent::invent(seeds, sigs, invent_budget, &invent_nodata);
+                candidate_count = candidates.size();
+                const cyber::invent::ArchitectureDelta delta =
+                    cyber::invent::unify(candidates);
+                if (delta.items.empty()) {
+                    ideation_state = invent_nodata.empty()
+                                         ? std::string("NODATA:no-ideation-candidates")
+                                         : invent_nodata;
+                } else {
+                    std::string applied_note;
+                    applied = apply_ideation_delta(state, delta, &applied_note);
+                    ideation_state = applied_note;
+                    if (applied.empty() &&
+                        ideation_state.find("ideated_skip=") == std::string::npos) {
+                        if (!ideation_state.empty()) ideation_state += ' ';
+                        ideation_state += "NODATA:no-ideation-applied";
+                    }
+                }
+            }
+            if (!budget_receipt.empty()) {
+                if (!ideation_state.empty()) ideation_state += ' ';
+                ideation_state += budget_receipt;
+            }
+            std::string line = "seeds=" + std::to_string(seed_count) +
+                               ":candidates=" + std::to_string(candidate_count) +
+                               ":applied=" + join_ids(applied);
+            if (!ideation_state.empty()) line += ":" + ideation_state;
+            append_ledger_line("\"campaign_ideation\":\"" +
+                               json_escape(bounded_journal_text(line, 1024)) + "\"");
+            if (!applied.empty()) state.release_plan.reset();
+        }
+    }
+
     /* Goal self-amendment: audit the set and apply the conservative repairs
      * (retool, retire-stale) before planning, so the plan sees the amended
      * goals. Every proposal still passes through apply_amendment's invariant
@@ -5083,6 +5297,8 @@ MetaDecision MetaOrchestrator::run_once(WorldState& state, const CycleRunner& ru
                                 state.release_plan->exclusions.empty());
         if (need_plan) {
             state.release_plan = compile_release_plan(state, mag, 128);
+            exclude_missing_target_plan_items(*state.release_plan,
+                                              target_validation_root_);
             std::string why;
             state.release_plan->validated =
                 validate_release_plan(state, *state.release_plan, &why);
@@ -5181,6 +5397,8 @@ MetaDecision MetaOrchestrator::run_once(WorldState& state, const CycleRunner& ru
     if (conductor_enabled_ && plan != nullptr && !plan->items.empty()) {
         std::mutex state_mu;
         std::vector<std::string> truncation;
+        std::size_t conductor_runner_attempts = 0;
+        std::size_t conductor_runner_failures = 0;
         /* The DAG bound is sized from the plan when the caller asked for it,
          * so a >64-node plan is not silently clipped at the old default. */
         ConductorDagLimits conductor_limits = conductor_limits_;
@@ -5200,25 +5418,191 @@ MetaDecision MetaOrchestrator::run_once(WorldState& state, const CycleRunner& ru
                     : conductor_limits.max_nodes;
             wave_cap = std::min(effective_limit, conductor_limits.wave_nodes);
             conductor_limits.max_nodes = wave_cap;
+
             std::set<std::string> settled;
+            std::set<std::string> blocked;
+            std::set<std::string> present;
             for (const PlanItem& it : plan->items) {
+                present.insert(it.id);
                 if (it.state == "passed" || it.state == "retired") {
                     settled.insert(it.id);
+                } else if (it.state == "blocked") {
+                    blocked.insert(it.id);
                 }
             }
-            if (!settled.empty()) {
-                std::vector<PlanItem> remaining;
-                for (const PlanItem& it : plan->items) {
-                    if (settled.contains(it.id)) continue;
-                    PlanItem keep = it;
-                    std::vector<std::string> deps;
-                    for (const std::string& dep : keep.depends_on) {
-                        if (!settled.contains(dep)) deps.push_back(dep);
+            std::vector<const PlanItem*> remaining;
+            for (const PlanItem& it : plan->items) {
+                if (settled.contains(it.id) || blocked.contains(it.id)) continue;
+                remaining.push_back(&it);
+            }
+            /* A dependency is satisfied for wave admission only when it is
+             * absent from the plan or already settled (passed/retired). A
+             * blocked dependency is present and unsettled: unavailable. */
+            const auto dep_satisfied = [&](const std::string& dep) {
+                return !present.contains(dep) || settled.contains(dep);
+            };
+            std::vector<const PlanItem*> ready;
+            for (const PlanItem* it : remaining) {
+                bool all_ok = true;
+                for (const std::string& dep : it->depends_on) {
+                    if (!dep_satisfied(dep)) {
+                        all_ok = false;
+                        break;
                     }
-                    keep.depends_on = std::move(deps);
-                    remaining.push_back(std::move(keep));
                 }
-                wave_plan.items = std::move(remaining);
+                if (all_ok) ready.push_back(it);
+            }
+            /* No ready root: deterministic fallback in plan order. */
+            std::vector<const PlanItem*> pool =
+                !ready.empty() ? ready : remaining;
+
+            const auto module_of = [](const std::string& file) {
+                if (file.empty()) return std::string{};
+                const std::size_t slash = file.find_last_of('/');
+                if (slash == std::string::npos) return std::string(".");
+                return file.substr(0, slash);
+            };
+            const auto is_easy = [&](const PlanItem& it) {
+                if (it.target_file.empty() || it.target_symbol.empty() ||
+                    it.test_cmd.empty()) {
+                    return false;
+                }
+                if (!target_validation_root_.empty()) {
+                    return target_file_size_at_most(target_validation_root_,
+                                                     it.target_file, 64u * 1024u);
+                }
+                return true;
+            };
+            struct WaveCandidate {
+                const PlanItem* item = nullptr;
+                double          score = 0.0;
+                std::string     module;
+                std::string     plan_key;
+                bool            easy = false;
+            };
+            std::vector<WaveCandidate> candidates;
+            candidates.reserve(pool.size());
+            for (const PlanItem* it : pool) {
+                int heuristic = 0;
+                const WorkItem* match = nullptr;
+                int repeat_penalty = 0;
+                std::string fail_cls;
+                for (const WorkItem& w : state.queue) {
+                    if (!work_matches_item(*it, w)) continue;
+                    if (match == nullptr) match = &w;
+                    if (w.repeated_failures > 0) {
+                        repeat_penalty = std::max(
+                            repeat_penalty,
+                            static_cast<int>(w.repeated_failures) * 3);
+                    }
+                    if (w.state != WorkState::Sealed) {
+                        const std::string cls =
+                            w.last_failure_class.empty()
+                                ? (w.last_reason.empty()
+                                       ? std::string{}
+                                       : MetaOrchestrator::failure_class(w.last_reason))
+                                : w.last_failure_class;
+                        if (!cls.empty()) fail_cls = cls;
+                    }
+                }
+                if (match != nullptr) heuristic += selection_score(state, *match);
+                const bool easy = is_easy(*it);
+                if (easy) heuristic += 10;
+                heuristic -= repeat_penalty;
+                if (!fail_cls.empty()) {
+                    const auto fit = state.failure_counts.find(fail_cls);
+                    if (fit != state.failure_counts.end() && fit->second > 0) {
+                        heuristic -= static_cast<int>(std::min<uint32_t>(fit->second, 5));
+                    }
+                }
+                double score = static_cast<double>(heuristic);
+                if (bandit_config_.exploration > 0.0) {
+                    WorkItem probe;
+                    probe.goal_id = it->goal_id;
+                    probe.target_file = it->target_file;
+                    probe.target_symbol = it->target_symbol;
+                    const WorkItem& arm_item = match != nullptr ? *match : probe;
+                    const Goal* g = find_goal(state, it->goal_id);
+                    const std::string arm = bandit_arm_key(g, arm_item);
+                    const auto ait = state.bandit.arms.find(arm);
+                    const uint32_t pulls =
+                        ait == state.bandit.arms.end() ? 0 : ait->second.pulls;
+                    const double mean =
+                        ait == state.bandit.arms.end() ? 0.0 : ait->second.reward_mean();
+                    const double bonus =
+                        bandit_bonus(state.bandit.total_pulls, pulls);
+                    score += mean + bandit_config_.exploration * bonus;
+                }
+                WaveCandidate c;
+                c.item = it;
+                c.score = score;
+                c.module = module_of(it->target_file);
+                c.plan_key = it->owning_plan;
+                c.easy = easy;
+                candidates.push_back(std::move(c));
+            }
+            std::sort(candidates.begin(), candidates.end(),
+                      [](const WaveCandidate& a, const WaveCandidate& b) {
+                          if (a.score != b.score) return a.score > b.score;
+                          return a.item->id < b.item->id;
+                      });
+
+            std::set<std::string> selected_ids;
+            std::set<std::string> used_modules;
+            std::set<std::string> used_plans;
+            const auto select_candidate = [&](const WaveCandidate& c) {
+                if (selected_ids.size() >= wave_cap) return;
+                if (!selected_ids.insert(c.item->id).second) return;
+                if (!c.module.empty()) used_modules.insert(c.module);
+                if (!c.plan_key.empty()) used_plans.insert(c.plan_key);
+            };
+            /* Ensure at least one easy item enters the wave when one exists. */
+            if (wave_cap > 0) {
+                for (const WaveCandidate& c : candidates) {
+                    if (c.easy) {
+                        select_candidate(c);
+                        break;
+                    }
+                }
+                while (selected_ids.size() < wave_cap) {
+                    const WaveCandidate* pick = nullptr;
+                    /* Tier preference: distinct module AND owning plan, then
+                     * distinct module, then distinct plan, then any remaining. */
+                    for (int tier = 0; tier < 4 && pick == nullptr; ++tier) {
+                        for (const WaveCandidate& c : candidates) {
+                            if (selected_ids.contains(c.item->id)) continue;
+                            const bool mod_used =
+                                !c.module.empty() && used_modules.contains(c.module);
+                            const bool plan_used =
+                                !c.plan_key.empty() && used_plans.contains(c.plan_key);
+                            bool ok = false;
+                            if (tier == 0) ok = !mod_used && !plan_used;
+                            else if (tier == 1) ok = !mod_used;
+                            else if (tier == 2) ok = !plan_used;
+                            else ok = true;
+                            if (ok) {
+                                pick = &c;
+                                break;
+                            }
+                        }
+                    }
+                    if (pick == nullptr) break;
+                    select_candidate(*pick);
+                }
+            }
+            /* Emit the selected wave in plan order; dependencies that are not
+             * part of this wave are dropped so plan_conductor_nodes never drops
+             * a selected node as upstream-truncated. */
+            wave_plan.items.clear();
+            for (const PlanItem& it : plan->items) {
+                if (!selected_ids.contains(it.id)) continue;
+                PlanItem keep = it;
+                std::vector<std::string> deps;
+                for (const std::string& dep : keep.depends_on) {
+                    if (selected_ids.contains(dep)) deps.push_back(dep);
+                }
+                keep.depends_on = std::move(deps);
+                wave_plan.items.push_back(std::move(keep));
             }
         }
         const std::vector<ConductorNodeSpec> planned_nodes =
@@ -5349,6 +5733,40 @@ MetaDecision MetaOrchestrator::run_once(WorldState& state, const CycleRunner& ru
                     lk.lock();
                     apply_outcome(state, snapshot.id, outcome, mag);
                     state.cycles_used += 1;
+                    ++conductor_runner_attempts;
+                    if (!(outcome.sealed && !outcome.receipt_sha.empty())) {
+                        ++conductor_runner_failures;
+                    }
+                    /* Attempt/experiment journal: one bounded line per node
+                     * attempt. Only identifiers, target coordinates, the seal
+                     * flag, failure class and a sanitized reason are recorded;
+                     * prompt text and secrets never enter the ledger. */
+                    {
+                        const std::string exp_reason =
+                            outcome.reason.empty()
+                                ? (outcome.sealed ? std::string("sealed")
+                                                  : std::string("NODATA:no-reason"))
+                                : outcome.reason;
+                        const std::string exp_class =
+                            outcome.sealed
+                                ? std::string{}
+                                : MetaOrchestrator::failure_class(exp_reason);
+                        const std::string exp_line =
+                            "\"experiment\":{\"goal_id\":\"" +
+                            json_escape(bounded_journal_text(snapshot.goal_id, 256)) +
+                            "\",\"work_id\":\"" +
+                            json_escape(bounded_journal_text(snapshot.id, 256)) +
+                            "\",\"target_file\":\"" +
+                            json_escape(bounded_journal_text(snapshot.target_file, 256)) +
+                            "\",\"target_symbol\":\"" +
+                            json_escape(bounded_journal_text(snapshot.target_symbol, 256)) +
+                            "\",\"sealed\":" + (outcome.sealed ? "1" : "0") +
+                            ",\"failure_class\":\"" +
+                            json_escape(bounded_journal_text(exp_class, 128)) +
+                            "\",\"reason\":\"" +
+                            json_escape(bounded_journal_text(exp_reason, 200)) + "\"}";
+                        (void)append_ledger_line(exp_line);
+                    }
                     /* Conductor nodes bypass the single-item MetaDecision
                      * switch, so wire the same model-escalation ladder here:
                      * an unsealed, model-fixable failure queues the work for
@@ -5473,6 +5891,10 @@ MetaDecision MetaOrchestrator::run_once(WorldState& state, const CycleRunner& ru
         }
         homeostasis_attempts = ok + failed;
         homeostasis_failures = failed;
+        if (conductor_runner_attempts != 0) {
+            homeostasis_attempts = conductor_runner_attempts;
+            homeostasis_failures = conductor_runner_failures;
+        }
         d.reason = "conductor-dag nodes=" + std::to_string(dag.nodes.size()) +
                    ":succeeded=" + std::to_string(ok) +
                    ":failed=" + std::to_string(failed) +
@@ -9616,11 +10038,6 @@ bool statement_has_verb(const std::string& statement) {
     return false;
 }
 
-bool path_exists_under(const std::string& root, const std::string& rel) {
-    std::error_code ec;
-    return std::filesystem::exists(std::filesystem::path(root) / rel, ec);
-}
-
 std::string target_display(const Goal& g) {
     if (!g.target_file.empty() && !g.target_symbol.empty()) {
         return g.target_file + ":" + g.target_symbol;
@@ -9704,7 +10121,8 @@ std::vector<GoalAuditFinding> MetaOrchestrator::audit_goals(
 
         if (g.target_file.empty()) {
             add(g, "missing-target", "goal names no target file", "error");
-        } else if (!path_exists_under(repo_root, g.target_file)) {
+        } else if (!validation_target_exists(target_validation_root_, repo_root,
+                                             g.target_file)) {
             add(g, "missing-target", "target not found: " + g.target_file, "error");
         }
 
@@ -9815,6 +10233,14 @@ std::vector<GoalAmendment> MetaOrchestrator::generate_amendments(
             a.action = "retire";
             a.fields["reason"] = "stale-sealed: all work sealed";
             a.rationale = "a sealed goal must not stay active";
+        } else if (f.finding_class == "missing-target") {
+            /* Only when an explicit validation root was configured: retire an
+             * invalid goal so the conductor stops re-planning it. Unset root
+             * preserves the legacy behaviour exactly. */
+            if (target_validation_root_.empty()) continue;
+            a.action = "retire";
+            a.fields["reason"] = "NODATA:target-file-missing:" + g->target_file;
+            a.rationale = "retire a goal whose target file is missing under the validation root";
         } else if (f.finding_class == "unactionable") {
             a.action = "reword";
             std::string statement = "Implement " + target_display(*g) + " for " + g->id;
@@ -9827,7 +10253,10 @@ std::vector<GoalAmendment> MetaOrchestrator::generate_amendments(
             for (const Node* n : mag->nodes()) {
                 const Target t = target_of_node(*n);
                 if (t.file.empty()) continue;
-                if (!path_exists_under(repo_root, t.file)) continue;
+                if (!validation_target_exists(target_validation_root_, repo_root,
+                                              t.file)) {
+                    continue;
+                }
                 if (signature_taken(state, t.file, t.symbol, g->id)) continue;
                 alt = t;
                 break;
@@ -9862,6 +10291,10 @@ std::vector<GoalAmendment> MetaOrchestrator::generate_amendments(
             }
             const Target t = target_of_node(*n);
             if (t.file.empty() && t.symbol.empty()) continue;
+            if (!target_validation_root_.empty() &&
+                !target_file_is_regular_under(target_validation_root_, t.file)) {
+                continue;
+            }
             if (known_sigs.contains(signature_key(t.file, t.symbol))) continue;
             const bool gap =
                 (n->kind == NodeKind::Requirement &&
@@ -9919,7 +10352,8 @@ bool MetaOrchestrator::apply_amendment(WorldState& state,
         if (g.statement.empty()) return refuse("NODATA:add-missing-statement");
         g.target_file = amendment_field(amendment, "target_file");
         g.target_symbol = amendment_field(amendment, "target_symbol");
-        if (!g.target_file.empty() && !path_exists_under(".", g.target_file)) {
+        if (!g.target_file.empty() &&
+            !validation_target_exists(target_validation_root_, ".", g.target_file)) {
             return refuse("NODATA:target-missing:" + g.target_file);
         }
         if (signature_taken(state, g.target_file, g.target_symbol, {})) {
@@ -9976,7 +10410,9 @@ bool MetaOrchestrator::apply_amendment(WorldState& state,
         const std::string file = amendment_field(amendment, "target_file");
         const std::string symbol = amendment_field(amendment, "target_symbol");
         if (file.empty()) return refuse("NODATA:retarget-missing-target");
-        if (!path_exists_under(".", file)) return refuse("NODATA:target-missing:" + file);
+        if (!validation_target_exists(target_validation_root_, ".", file)) {
+            return refuse("NODATA:target-missing:" + file);
+        }
         if (signature_taken(state, file, symbol, g->id)) {
             return refuse("NODATA:duplicate-signature:" + file + ":" + symbol);
         }

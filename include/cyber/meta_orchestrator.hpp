@@ -1407,6 +1407,12 @@ public:
     void set_conductor_dag(bool enabled, std::string state_db,
                            ConductorDagLimits limits = {});
 
+    /* Opt-in target validation root. When non-empty, relative target files are
+     * resolved against this root and must exist as regular files for plan
+     * compilation, goal audit/amendment and MAG goal mining. Empty preserves
+     * the legacy cwd-relative checks. */
+    void set_target_validation_root(std::string root);
+
     /* Queue one free-form conductor node for the next conductor run. The
      * queue is consumed once, so a relaunch does not replay it. Act nodes run
      * through the injected FreedomEnvelope, never directly. */
@@ -1546,7 +1552,8 @@ public:
      * capped per cycle and in total. Returns the ids created. This mutates the
      * world, so it is called from run_once - never from step(). */
     std::vector<std::string> mine_goals_from_mag(
-        WorldState& state, const cyber::arch::MacroArchGraph& mag);
+        WorldState& state, const cyber::arch::MacroArchGraph& mag,
+        std::vector<std::string>* notes = nullptr);
 
     /* Append-only durable record. Returns the sequence number. */
     uint64_t record(const MetaDecision& decision, const std::string& receipt_sha,
@@ -1663,6 +1670,7 @@ private:
     bool                     conductor_enabled_ = false;
     std::string              conductor_state_db_;
     ConductorDagLimits       conductor_limits_;
+    std::string              target_validation_root_;
     std::vector<ConductorNodeSpec> conductor_extra_nodes_;
     cyber::oracle::OracleOptions oracle_options_;
     BanditConfig             bandit_config_;
