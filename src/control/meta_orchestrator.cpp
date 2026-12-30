@@ -5187,19 +5187,75 @@ MetaDecision MetaOrchestrator::run_once(WorldState& state, const CycleRunner& ru
         if (conductor_limits.derive_max_nodes) {
             conductor_limits.max_nodes = conductor_node_limit(*plan, conductor_limits);
         }
+        /* Wave limiting: cap this run_once to min(effective limit, wave_nodes)
+         * so a large plan executes in bounded waves instead of one blocking
+         * DAG. Completed plan items are skipped so the next wave continues
+         * with the remaining work rather than replaying passed nodes. */
+        std::size_t wave_cap = 0;
+        ReleasePlan wave_plan = *plan;
+        if (conductor_limits.wave_nodes > 0) {
+            const std::size_t effective_limit =
+                conductor_limits.max_nodes == 0
+                    ? conductor_node_limit(*plan, conductor_limits)
+                    : conductor_limits.max_nodes;
+            wave_cap = std::min(effective_limit, conductor_limits.wave_nodes);
+            conductor_limits.max_nodes = wave_cap;
+            std::set<std::string> settled;
+            for (const PlanItem& it : plan->items) {
+                if (it.state == "passed" || it.state == "retired") {
+                    settled.insert(it.id);
+                }
+            }
+            if (!settled.empty()) {
+                std::vector<PlanItem> remaining;
+                for (const PlanItem& it : plan->items) {
+                    if (settled.contains(it.id)) continue;
+                    PlanItem keep = it;
+                    std::vector<std::string> deps;
+                    for (const std::string& dep : keep.depends_on) {
+                        if (!settled.contains(dep)) deps.push_back(dep);
+                    }
+                    keep.depends_on = std::move(deps);
+                    remaining.push_back(std::move(keep));
+                }
+                wave_plan.items = std::move(remaining);
+            }
+        }
         const std::vector<ConductorNodeSpec> planned_nodes =
-            plan_conductor_nodes(state, *plan, conductor_limits, &truncation);
+            plan_conductor_nodes(state,
+                                 conductor_limits.wave_nodes > 0 ? wave_plan : *plan,
+                                 conductor_limits, &truncation);
         std::vector<ConductorNodeSpec> nodes = planned_nodes;
         if (!conductor_extra_nodes_.empty()) {
-            for (ConductorNodeSpec& extra : conductor_extra_nodes_) {
-                nodes.push_back(std::move(extra));
+            if (conductor_limits.wave_nodes > 0) {
+                /* Explicitly queued nodes are never lost: admit as many as fit
+                 * in this wave, retain the rest for the next wave. */
+                const std::size_t room =
+                    wave_cap > nodes.size() ? wave_cap - nodes.size() : 0;
+                const std::size_t take =
+                    std::min(room, conductor_extra_nodes_.size());
+                for (std::size_t i = 0; i < take; ++i) {
+                    nodes.push_back(std::move(conductor_extra_nodes_[i]));
+                }
+                if (take > 0) {
+                    std::vector<ConductorNodeSpec> deferred;
+                    deferred.reserve(conductor_extra_nodes_.size() - take);
+                    for (std::size_t i = take; i < conductor_extra_nodes_.size(); ++i) {
+                        deferred.push_back(std::move(conductor_extra_nodes_[i]));
+                    }
+                    conductor_extra_nodes_ = std::move(deferred);
+                }
+            } else {
+                for (ConductorNodeSpec& extra : conductor_extra_nodes_) {
+                    nodes.push_back(std::move(extra));
+                }
+                conductor_extra_nodes_.clear();
+                /* Operator-queued nodes are explicit work: never let the plan cap
+                 * silently drop them (the hard cap still applies). */
+                conductor_limits.max_nodes =
+                    std::max(conductor_limits.max_nodes,
+                             std::min(nodes.size(), conductor_limits.max_nodes_cap));
             }
-            conductor_extra_nodes_.clear();
-            /* Operator-queued nodes are explicit work: never let the plan cap
-             * silently drop them (the hard cap still applies). */
-            conductor_limits.max_nodes =
-                std::max(conductor_limits.max_nodes,
-                         std::min(nodes.size(), conductor_limits.max_nodes_cap));
         }
 
         ConductorNodeExecutor node_exec =
@@ -5421,6 +5477,10 @@ MetaDecision MetaOrchestrator::run_once(WorldState& state, const CycleRunner& ru
                    ":succeeded=" + std::to_string(ok) +
                    ":failed=" + std::to_string(failed) +
                    ":skipped=" + std::to_string(skipped);
+        if (conductor_limits.wave_nodes > 0) {
+            d.reason += " wave=" + std::to_string(dag.nodes.size()) + "/" +
+                        std::to_string(conductor_limits.wave_nodes);
+        }
         for (const std::string& t : truncation) d.reason += " " + t;
         if (!dag.nodata.empty()) d.reason += " " + dag.nodata;
         for (const ConductorNodeRecord& r : dag.nodes) {

@@ -6098,6 +6098,8 @@ cyber::seal::MutationEvidence mutation_evidence_from(
                 ? mutant.classification
                 : (mutant.line_covered ? std::string("SURVIVED_COVERED")
                                        : std::string("UNREACHABLE"));
+        survivor.before = mutant.before_line;
+        survivor.after = mutant.after_line;
         evidence.survivors.push_back(std::move(survivor));
     }
     return evidence;

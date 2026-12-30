@@ -4960,6 +4960,63 @@ int main(int argc, char** argv) {
             check(sealed, "the pipeline node applies its outcome");
         }
 
+        /* 94h. Conductor waves bound each run_once and continue remaining work. */
+        {
+            WorldState s;
+            s.goals = {goal("g-wave1"), goal("g-wave2"), goal("g-wave3")};
+            s.queue = {item("w-wave1", "g-wave1"), item("w-wave2", "g-wave2"),
+                       item("w-wave3", "g-wave3")};
+            ConductorDagLimits limits;
+            limits.max_nodes = 8;
+            limits.max_parallel = 1;
+            limits.wave_nodes = 2;
+            const std::string wave_db = (root / "wave.db").string();
+            MetaOrchestrator o1;
+            o1.set_conductor_dag(true, wave_db, limits);
+            std::set<std::string> ran;
+            int wave1_calls = 0;
+            const auto d1 = o1.run_once(s, [&](const WorkItem& w) {
+                ++wave1_calls;
+                ran.insert(w.id);
+                MetaCycleOutcome out;
+                out.sealed = true;
+                out.receipt_sha = "wave-receipt-" + w.id;
+                return out;
+            });
+            check(d1.reason.rfind("conductor-dag", 0) == 0,
+                  "the wave run reports the conductor DAG");
+            check(d1.reason.find("wave=") != std::string::npos,
+                  "the conductor DAG reason reports the wave bound");
+            check(wave1_calls <= 2, "a wave executes at most wave_nodes runners");
+            std::size_t pending = 0;
+            for (const WorkItem& w : s.queue) {
+                if (w.state == WorkState::Pending) ++pending;
+            }
+            check(pending == 1, "remaining work stays pending after a wave");
+
+            MetaOrchestrator o2;
+            o2.set_conductor_dag(true, wave_db, limits);
+            int wave2_calls = 0;
+            const auto d2 = o2.run_once(s, [&](const WorkItem& w) {
+                ++wave2_calls;
+                ran.insert(w.id);
+                MetaCycleOutcome out;
+                out.sealed = true;
+                out.receipt_sha = "wave-receipt-" + w.id;
+                return out;
+            });
+            check(d2.reason.rfind("conductor-dag", 0) == 0,
+                  "the continuation wave reports the conductor DAG");
+            check(wave2_calls == 1,
+                  "the second wave executes the remaining item");
+            bool all_sealed = true;
+            for (const WorkItem& w : s.queue) {
+                if (w.state != WorkState::Sealed) all_sealed = false;
+            }
+            check(all_sealed && ran.size() == 3,
+                  "wave continuation seals the remaining work without loss");
+        }
+
         fs::remove_all(root, ec);
     }
 

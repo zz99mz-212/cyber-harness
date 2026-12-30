@@ -388,6 +388,65 @@ void test_serialization_bounds() {
           "a zero byte cap renders nothing");
 }
 
+/* 5b. Exact before/after mutant line text is rendered bounded and sanitized,
+ *     and omitted when empty so the original row shape is unchanged. */
+void test_before_after_evidence() {
+    MutationEvidence evidence;
+    evidence.coverage_status = "OK";
+    evidence.kill_rate = 0.5;
+    evidence.survivors.push_back(
+        {42, "conditional", "SURVIVED_COVERED", "if (x > 0) y = 1;", "if (x >= 0) y = 1;"});
+    const std::string block = serialize_mutation_evidence(evidence);
+    check(contains(block, "before=\"if (x > 0) y = 1;\""),
+          "the before text is rendered in the survivor row");
+    check(contains(block, "after=\"if (x >= 0) y = 1;\""),
+          "the after text is rendered in the survivor row");
+
+    MutationEvidence empty_text;
+    empty_text.survivors.push_back({42, "conditional", "SURVIVED_COVERED"});
+    const std::string plain = serialize_mutation_evidence(empty_text);
+    check(contains(plain, "survivor line=42 kind=conditional class=SURVIVED_COVERED\n"),
+          "empty before/after keeps the existing row shape");
+    check(!contains(plain, "before=") && !contains(plain, "after="),
+          "empty before/after fields are omitted");
+
+    MutationEvidence dirty;
+    const std::string long_before(300, 'X');
+    dirty.survivors.push_back(
+        {7, "flip", "SURVIVED_COVERED", std::string("a\x01\n") + long_before,
+         std::string("b\x7f\t") + long_before});
+    MutationPromptCaps caps;
+    caps.max_field_bytes = 24;
+    const std::string bounded = serialize_mutation_evidence(dirty, caps);
+    check(!has_control_chars(bounded), "before/after control characters are stripped");
+    const std::string marker = "...<truncated>";
+    const std::string expected_before =
+        "before=\"a??" + std::string(24 - 3 - marker.size(), 'X') + marker;
+    const std::string expected_after =
+        "after=\"b??" + std::string(24 - 3 - marker.size(), 'X') + marker;
+    check(contains(bounded, expected_before),
+          "long before text is capped with a truncation marker [" + bounded + "]");
+    check(contains(bounded, expected_after),
+          "long after text is capped with a truncation marker");
+    check(bounded.find(std::string(25, 'X')) == std::string::npos,
+          "the before/after field cap is enforced");
+
+    MutationEvidence huge;
+    for (std::uint32_t i = 0; i < 100; ++i) {
+        huge.survivors.push_back({i + 1, "arith", "SURVIVED_COVERED",
+                                  std::string(200, 'a'), std::string(200, 'b')});
+    }
+    const std::string capped = serialize_mutation_evidence(huge);
+    check(capped.size() <= MutationPromptCaps{}.max_bytes,
+          "before/after evidence still respects the byte cap");
+    check(contains(capped, "[TRUNCATED dropped="),
+          "before/after evidence still emits the truncation marker");
+    check(capped == serialize_mutation_evidence(huge),
+          "before/after evidence is deterministic");
+    check(serialize_mutation_evidence(huge, MutationPromptCaps{0, 0, 0}).empty(),
+          "a zero byte cap renders nothing with before/after fields");
+}
+
 /* 6. PROVEN_EQUIVALENT and UNREACHABLE are dropped; a suspicion is kept. */
 void test_survivor_filtering() {
     MutationEvidence evidence;
@@ -480,6 +539,7 @@ const NamedTest kTests[] = {
     {"no_threshold_field", test_no_threshold_field},
     {"refusal_signature_and_escalation", test_refusal_signature_and_escalation},
     {"serialization_bounds", test_serialization_bounds},
+    {"before_after_evidence", test_before_after_evidence},
     {"survivor_filtering", test_survivor_filtering},
     {"ledger_t1_fail_then_succeed", test_ledger_fail_then_succeed},
     {"ledger_t2_exhaust", test_ledger_exhaust},

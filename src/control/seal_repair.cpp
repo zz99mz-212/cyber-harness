@@ -600,10 +600,21 @@ std::string serialize_mutation_evidence(const MutationEvidence& evidence,
     std::size_t emitted = 0;
     for (const MutationSurvivor& survivor : evidence.survivors) {
         if (emitted >= caps.max_entries) break;
-        const std::string line =
+        std::string line =
             "survivor line=" + std::to_string(survivor.line) +
             " kind=" + sanitize_bounded(survivor.kind, max_field) +
             " class=" + sanitize_bounded(survivor.classification, max_field);
+        /* Exact surviving-mutant line text lets the next synthesis avoid or
+         * narrow behavior the oracle failed to kill.  Omitted when absent so
+         * empty evidence keeps its original row shape and size. */
+        if (!survivor.before.empty()) {
+            line += " before=\"" +
+                    sanitize_bounded(survivor.before, max_field) + "\"";
+        }
+        if (!survivor.after.empty()) {
+            line += " after=\"" +
+                    sanitize_bounded(survivor.after, max_field) + "\"";
+        }
         if (!append(line, kMarkerReserve)) break;
         ++emitted;
     }

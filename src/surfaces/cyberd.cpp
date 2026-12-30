@@ -3833,8 +3833,13 @@ int run_pipeline_cycle_once(const PipelineCycleOptions& opt, const char* argv0,
                         seal_prompt_max, synth_caps.diagnostics);
                     if (!prior.empty()) {
                         prompt << "\n" << prior
-                               << "Prefer a one-branch change the covering test already "
-                                  "reaches.\n";
+                               << "Surviving mutants show exact before->after edits the "
+                                  "current oracle did not kill. Change the implementation so "
+                                  "behavior on inputs the covering test already exercises "
+                                  "distinguishes your patch from those mutants, or narrow the "
+                                  "diff to a branch the oracle kills. Do not chase mutants "
+                                  "marked PROVEN_EQUIVALENT (excluded) and never rely on "
+                                  "weakening the gate.\n";
                     }
                 }
                 if (!baseline.empty()) {
@@ -4288,9 +4293,13 @@ int run_pipeline_cycle_once(const PipelineCycleOptions& opt, const char* argv0,
                     repair_caps.diagnostics);
                 if (!prior.empty()) {
                     prompt << "\n" << prior
-                           << "Prefer a one-branch change the covering test already "
-                              "reaches. Do not chase mutants marked "
-                              "PROVEN_EQUIVALENT (excluded).\n";
+                           << "Surviving mutants show exact before->after edits the "
+                              "current oracle did not kill. Change the implementation so "
+                              "behavior on inputs the covering test already exercises "
+                              "distinguishes your patch from those mutants, or narrow the "
+                              "diff to a branch the oracle kills. Do not chase mutants "
+                              "marked PROVEN_EQUIVALENT (excluded) and never rely on "
+                              "weakening the gate.\n";
                 }
             }
             if (!baseline.empty() &&
@@ -5904,6 +5913,8 @@ int main(int argc, char** argv) {
     uint64_t    conductor_max_nodes_cap = 512;
     uint64_t    conductor_max_parallel = 2;
     bool        conductor_max_parallel_given = false;
+    uint64_t    conductor_wave_nodes = 0;
+    bool        conductor_wave_nodes_given = false;
     /* Engineering pool: its own concurrency, shared by conductor and pipeline. */
     uint64_t    engineering_workers = 4;
     /* Research/planning first: ingest lifetime sessions, fold shared memory,
@@ -6028,6 +6039,9 @@ int main(int argc, char** argv) {
         } else if (arg == "--conductor-max-parallel" && i + 1 < argc) {
             conductor_max_parallel = std::stoull(argv[++i]);
             conductor_max_parallel_given = true;
+        } else if (arg == "--conductor-wave-nodes" && i + 1 < argc) {
+            conductor_wave_nodes = std::stoull(argv[++i]);
+            conductor_wave_nodes_given = true;
         } else if (arg == "--engineering-workers" && i + 1 < argc) {
             engineering_workers = std::stoull(argv[++i]);
         } else if (arg == "--no-research-phase") {
@@ -7969,6 +7983,13 @@ int main(int argc, char** argv) {
                     }
                 }
                 cl.max_parallel = static_cast<std::size_t>(conductor_max_parallel);
+                /* Default the wave bound to the conductor's concurrency so
+                 * production campaigns stream in waves; an explicit
+                 * --conductor-wave-nodes N (0 = legacy all-nodes) wins. */
+                if (!conductor_wave_nodes_given) {
+                    conductor_wave_nodes = conductor_max_parallel;
+                }
+                cl.wave_nodes = static_cast<std::size_t>(conductor_wave_nodes);
                 const std::string cdb =
                     conductor_state_db.empty()
                         ? (std::filesystem::path(meta_store_path).parent_path() /
@@ -7981,7 +8002,8 @@ int main(int argc, char** argv) {
                                   ? std::string("auto")
                                   : std::to_string(cl.max_nodes))
                           << " max_nodes_cap=" << cl.max_nodes_cap
-                          << " max_parallel=" << cl.max_parallel << "\n";
+                          << " max_parallel=" << cl.max_parallel
+                          << " wave=" << cl.wave_nodes << "\n";
             }
 
             /* AI deliberation: the Conductor may choose any meta action, but

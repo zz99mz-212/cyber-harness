@@ -1070,6 +1070,10 @@ struct ConductorDagLimits {
      * the cap stays a typed NODATA. */
     bool        derive_max_nodes = false;
     std::size_t max_parallel = 2;
+    /* 0 preserves legacy behavior (all derived nodes in one DAG); >0 caps
+     * nodes planned/executed per conductor run_once wave so the meta-loop
+     * re-plans between waves. */
+    std::size_t wave_nodes = 0;
     uint64_t    deadline_ns = 0; /* relative to start; 0 = none */
 };
 

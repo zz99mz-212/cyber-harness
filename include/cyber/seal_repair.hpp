@@ -12,7 +12,8 @@
  *     fixed action.  The set is closed; an unrecognized reason is a typed STOP
  *     (`NODATA:repair-policy-unknown:<reason>`), never a blind retry.
  *   - `MutationEvidence` carries the mutator's survivor rows (line / kind /
- *     classification) plus the coverage status, kill rate and exclusion count.
+ *     classification / bounded before-after mutant line text) plus the
+ *     coverage status, kill rate and exclusion count.
  *     `serialize_mutation_evidence()` renders a BOUNDED prompt block (byte cap,
  *     entry cap, control characters stripped) and `filter_excluded()` drops the
  *     survivors that are not evidence against the oracle (PROVEN_EQUIVALENT,
@@ -131,11 +132,15 @@ SealRepairDirective directive_for_reason(std::string_view typed_reason,
 
 /* One surviving mutant as the prompt needs it.  `classification` is the
  * mutator's own label (SURVIVED_COVERED, SUSPECTED_EQUIVALENT,
- * PROVEN_EQUIVALENT, UNREACHABLE, ...). */
+ * PROVEN_EQUIVALENT, UNREACHABLE, ...).  `before` and `after` are the bounded
+ * before/after mutant line text from the mutator (empty when unavailable);
+ * the serializer applies its own field cap and control-character stripping. */
 struct MutationSurvivor {
     std::uint32_t line = 0;
     std::string   kind;
     std::string   classification;
+    std::string   before = {};
+    std::string   after = {};
 };
 
 /* Bounded mutation evidence for the next synthesis prompt.  `excluded` is the

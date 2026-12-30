@@ -6930,6 +6930,8 @@ void test_seal_repair_loop_decisions() {
         kept.line_number = 7;
         kept.mutation_kind = "arithmetic";
         kept.classification = "SUSPECTED_EQUIVALENT";
+        kept.before_line = "return value + 1;";
+        kept.after_line = "return value - 1;";
         cyber::metrology::MutantResult proven;
         proven.line_number = 8;
         proven.mutation_kind = "logical";
@@ -6943,10 +6945,17 @@ void test_seal_repair_loop_decisions() {
         check(ev.excluded == 3 && ev.survivors.size() == 2 && ev.kill_rate == 0.5,
               "SealRepair evidence: killed mutants are not survivors; excluded is "
               "the mutator's honest count");
+        check(ev.survivors.front().before == "return value + 1;" &&
+                  ev.survivors.front().after == "return value - 1;",
+              "SealRepair evidence: surviving mutant before/after line text is copied");
         check(ev.filter_excluded() == 1 && ev.survivors.size() == 1 &&
                   ev.survivors.front().classification == "SUSPECTED_EQUIVALENT",
               "SealRepair evidence: PROVEN_EQUIVALENT dropped, SUSPECTED kept");
         const std::string rendered = seal::serialize_mutation_evidence(ev);
+        check(rendered.find("before=\"return value + 1;\"") != std::string::npos &&
+                  rendered.find("after=\"return value - 1;\"") != std::string::npos,
+              "SealRepair evidence: rendered row contains the surviving mutant diff [" +
+                  rendered + "]");
         check(rendered.find("min_kill_rate") == std::string::npos &&
                   rendered.find("threshold") == std::string::npos,
               "SealRepair evidence: the rendered block carries no threshold");
