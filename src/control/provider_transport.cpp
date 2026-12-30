@@ -3497,14 +3497,15 @@ invent::IdeationProposer make_pool_proposer(ProviderPool& pool,
                                             ProviderRegistry& registry,
                                             ProviderCallFn call,
                                             std::string brief,
-                                            std::string json_schema_grammar) {
+                                            std::string json_schema_grammar,
+                                            std::uint32_t prompt_window_tokens) {
     /* G06: the proposer is a real ProviderPool dispatch producer (its only
      * pooled call is dispatch_all below). Register when it is instantiated -
      * idempotent and never per request - so a daemon that wires the proposer
      * is counted even when an ideation round yields no dispatch. */
     ProviderPoolRuntime::register_llm_site("provider_transport.pool_proposer");
     return [&pool, &registry, call = std::move(call), brief = std::move(brief),
-            grammar = std::move(json_schema_grammar)](
+            grammar = std::move(json_schema_grammar), prompt_window_tokens](
                const std::vector<invent::Seed>& seeds, std::size_t max_ideas,
                std::string* nodata) -> std::vector<invent::ProposedIdea> {
         if (!call) {
@@ -3513,7 +3514,8 @@ invent::IdeationProposer make_pool_proposer(ProviderPool& pool,
         }
 
         /* Built ONCE: every dispatch shares this exact prompt and digest. */
-        const std::string prompt      = invent::build_proposer_prompt(seeds, brief, max_ideas);
+        const std::string prompt =
+            invent::build_proposer_prompt(seeds, brief, max_ideas, prompt_window_tokens);
         const std::string prompt_sha  = cyber::core::sha256_hex(prompt);
         const uint64_t    context_tokens = (static_cast<uint64_t>(prompt.size()) + 3) / 4;
 

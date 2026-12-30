@@ -25,6 +25,7 @@
 // needs; they are never text to copy into a proposal.
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <vector>
@@ -60,7 +61,8 @@ using ProposerTransport =
 // array. When max_ideas != 0 the prompt says at most that many ideas.
 std::string build_proposer_prompt(const std::vector<Seed>& seeds,
                                   const std::string& brief,
-                                  std::size_t max_ideas);
+                                  std::size_t max_ideas,
+                                  std::uint32_t window_tokens = 0);
 
 // Strict parse of a model reply into proposals.
 //

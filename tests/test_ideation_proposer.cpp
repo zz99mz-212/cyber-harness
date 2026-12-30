@@ -396,6 +396,19 @@ int main() {
               "every seed is either listed or named by the receipt: listed=" +
                   std::to_string(listed) + " omitted=" + std::to_string(omitted));
 
+        // 10b. An explicit caller window (the live provider context budget)
+        //      overrides the environment/default and bounds the prompt.
+        unsetenv("CYBER_CONTEXT_WINDOW_TOKENS");
+        const std::string live_prompt =
+            build_proposer_prompt(huge, long_brief, 0, 2048);
+        const std::size_t live_tokens = tokenizer.count(live_prompt).tokens;
+        check(live_tokens <= budget,
+              "explicit window bounds the prompt: " + std::to_string(live_tokens) +
+                  " <= " + std::to_string(budget));
+        check(live_prompt == build_proposer_prompt(huge, long_brief, 0, 2048),
+              "explicit-window prompt is deterministic");
+        check(live_prompt.find("Seed overflow: ") != std::string::npos,
+              "explicit-window prompt carries the overflow receipt");
         if (had_saved) {
             setenv("CYBER_CONTEXT_WINDOW_TOKENS", saved_value.c_str(), 1);
         } else {

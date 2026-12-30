@@ -6719,10 +6719,23 @@ int main(int argc, char** argv) {
          * critiques and dedupes, and the scope gate below refuses any plan
          * that is not about this harness. */
         if (process_pool != nullptr) {
+            /* Budget the proposer prompt by the SAME resolved context budget
+             * the daemon uses for every other model call. Without it the
+             * proposer defaults to the 4M-token SubQ window, builds a
+             * multi-MB prompt, and no local model can fit it. */
+            const std::uint32_t proposer_window =
+                context_budget.usable_tokens > 0
+                    ? static_cast<std::uint32_t>(context_budget.usable_tokens)
+                    : 0u;
             ropts.proposer = cyber::fleet::make_pool_proposer(
-                *process_pool, providers, cyber::fleet::call_provider);
+                *process_pool, providers, cyber::fleet::call_provider, std::string{},
+                std::string{}, proposer_window);
         }
-        std::cout << "research_proposer " << process_provider_stack().pool_note << "\n";
+        std::cout << "research_proposer " << process_provider_stack().pool_note
+                  << " window=" << (context_budget.usable_tokens > 0
+                                        ? context_budget.usable_tokens
+                                        : 0)
+                  << "\n";
         std::string rerr;
         const cyber::research::PhaseResult rr = cyber::research::run(ropts, &rerr);
         std::cout << "research_phase ok=" << (rr.ok ? 1 : 0)

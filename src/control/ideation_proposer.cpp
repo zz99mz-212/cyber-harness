@@ -128,7 +128,7 @@ void bind_process_provider_pool(fleet::ProviderPool*     pool,
 }
 
 std::string build_proposer_prompt(const std::vector<Seed>& seeds, const std::string& brief,
-                                  std::size_t max_ideas) {
+                                  std::size_t max_ideas, std::uint32_t window_tokens) {
     std::vector<Seed> ordered = seeds;
     std::sort(ordered.begin(), ordered.end(), [](const Seed& a, const Seed& b) {
         if (a.id != b.id) return a.id < b.id;
@@ -139,7 +139,10 @@ std::string build_proposer_prompt(const std::vector<Seed>& seeds, const std::str
     const auto token_count = [&tokenizer](const std::string& text) -> std::size_t {
         return tokenizer.count(text).tokens;
     };
-    const std::uint32_t window = proposer_window_tokens();
+    /* An explicit window from the caller is the live provider context budget;
+     * without one fall back to the SubQ-sized environment/default (embedders). */
+    const std::uint32_t window =
+        window_tokens != 0 ? window_tokens : proposer_window_tokens();
     const std::uint64_t budget = ctxm::brainfog_usable_tokens(window);
 
     // The contract is the part a model must never lose: build it first and

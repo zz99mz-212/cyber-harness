@@ -356,7 +356,8 @@ invent::IdeationProposer make_pool_proposer(ProviderPool& pool,
                                             ProviderRegistry& registry,
                                             ProviderCallFn call,
                                             std::string brief = {},
-                                            std::string json_schema_grammar = {});
+                                            std::string json_schema_grammar = {},
+                                            std::uint32_t prompt_window_tokens = 0);
 
 /* Executes ONE assigned dispatch of the pool proposer: resolves the assigned
  * provider's spec, builds the transport LlmCall (one user message = prompt),

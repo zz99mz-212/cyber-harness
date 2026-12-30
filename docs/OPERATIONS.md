@@ -591,6 +591,10 @@ all of its durable context and orchestration surfaces:
   signatures are tokenized once per ideation call (an inverted token index
   replaces per-candidate re-tokenization), and decomposition scans seeds
   through per-scale buckets, so a 19k-seed research MAG stays bounded.
+- **Proposer context:** the R6 ideation proposer budgets its prompt by the
+  daemon's resolved context budget (`context_budget.usable_tokens`), not the
+  4M-token SubQ default; a multi-MB prompt is refused by every local model
+  with `NODATA:preferred-provider-unavailable` / `budget-too-small-for-pinned`.
 - **Live relinks:** `producer_sha256` hashes `/proc/self/exe`, so relinking
   `build/cyberd` while a daemon is running does not poison later pipeline
   cycles with `NODATA:producer-sha-unavailable`.
