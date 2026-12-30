@@ -595,6 +595,11 @@ all of its durable context and orchestration surfaces:
   daemon's resolved context budget (`context_budget.usable_tokens`), not the
   4M-token SubQ default; a multi-MB prompt is refused by every local model
   with `NODATA:preferred-provider-unavailable` / `budget-too-small-for-pinned`.
+- **Conductor escalation:** a failed conductor pipeline node queues its work
+  item onto the next strictly-better local catalog rung (and sparse
+  OpenCode Go only after local exhaustion) before the DAG retry, so escalated
+  work runs with its `model_override`; non-model failures (`no-oracle`,
+  missing target, baseline not green, rights denial) never consume a rung.
 - **Live relinks:** `producer_sha256` hashes `/proc/self/exe`, so relinking
   `build/cyberd` while a daemon is running does not poison later pipeline
   cycles with `NODATA:producer-sha-unavailable`.

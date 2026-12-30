@@ -3,6 +3,7 @@
 
 #include <unistd.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -495,6 +496,74 @@ void test_missing_catalog_keeps_legacy_policy() {
     CHECK(s.queue[0].state == WorkState::Abandoned);
 }
 
+void test_conductor_dag_escalates_failed_nodes() {
+    const fs::path dir = scratch_dir("conductor");
+    const EscalationConfig cfg = enabled_config(
+        dir, "qwen\tcyber_llama\t50\t80000\nbetter\tcyber_llama\t60\t80000\tbetter\n");
+    MetaOrchestrator o;
+    std::string err;
+    CHECK(o.set_escalation_config(cfg, &err));
+
+    cyber::meta::ConductorDagLimits limits;
+    limits.max_nodes = 8;
+    limits.max_parallel = 1;
+    o.set_conductor_dag(true, (dir / "conductor.db").string(), limits);
+
+    WorldState s;
+    s.goals = {goal("g1")};
+    s.queue = {item("w1", "g1", WorkState::Pending)};
+
+    std::vector<std::string> models_seen;
+    const MetaDecision d = o.run_once(s, [&](const WorkItem& snapshot) {
+        models_seen.push_back(snapshot.model_override);
+        MetaCycleOutcome out;
+        if (snapshot.model_override == "better") {
+            out.sealed = true;
+            out.receipt_sha = "conductor-receipt-1";
+            out.reason = "sealed";
+        } else {
+            out.reason = "RED:MUTATION_BELOW_85PCT";
+        }
+        return out;
+    });
+    CHECK(d.reason.rfind("conductor-dag", 0) == 0);
+    CHECK(models_seen.size() >= 2);
+    CHECK(models_seen.size() >= 2 && models_seen[0].empty());
+    CHECK(models_seen.size() >= 2 && models_seen[1] == "better");
+    CHECK(s.queue[0].state == WorkState::Sealed);
+    std::vector<EscalationEntry> entries;
+    CHECK(cyber::meta::load_escalation_queue(cfg.queue_path, &entries, &err));
+    CHECK(entries.size() == 1);
+    if (!entries.empty()) {
+        CHECK(entries[0].status == "claimed");
+        CHECK(entries[0].requested_model == "better");
+    }
+
+    /* A non-model-fixable failure (unresolvable oracle) never consumes an
+     * escalation rung or promotes onto another model. */
+    const fs::path dir2 = scratch_dir("conductor_no_oracle");
+    const EscalationConfig cfg2 = enabled_config(
+        dir2, "qwen\tcyber_llama\t50\t80000\nbetter\tcyber_llama\t60\t80000\tbetter\n");
+    MetaOrchestrator o2;
+    CHECK(o2.set_escalation_config(cfg2, &err));
+    o2.set_conductor_dag(true, (dir2 / "conductor.db").string(), limits);
+    WorldState s2;
+    s2.goals = {goal("g2")};
+    s2.queue = {item("w2", "g2", WorkState::Pending)};
+    std::vector<std::string> models2;
+    (void)o2.run_once(s2, [&](const WorkItem& snapshot) {
+        models2.push_back(snapshot.model_override);
+        MetaCycleOutcome out;
+        out.reason = "NODATA:no-oracle:SomeTarget";
+        return out;
+    });
+    const bool any_override =
+        std::any_of(models2.begin(), models2.end(),
+                    [](const std::string& m) { return !m.empty(); });
+    CHECK(!any_override);
+    CHECK(o2.escalations().empty());
+}
+
 } // namespace
 
 int main() {
@@ -505,6 +574,7 @@ int main() {
     test_cloud_fallback_is_sparse_and_local_first();
     test_rights_denial_not_escalated();
     test_missing_catalog_keeps_legacy_policy();
+    test_conductor_dag_escalates_failed_nodes();
     std::cout << "test_model_escalation checks=" << g_checks << " fail=" << g_fail
               << "\n";
     return g_fail == 0 ? 0 : 1;

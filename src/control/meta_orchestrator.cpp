@@ -5293,6 +5293,39 @@ MetaDecision MetaOrchestrator::run_once(WorldState& state, const CycleRunner& ru
                     lk.lock();
                     apply_outcome(state, snapshot.id, outcome, mag);
                     state.cycles_used += 1;
+                    /* Conductor nodes bypass the single-item MetaDecision
+                     * switch, so wire the same model-escalation ladder here:
+                     * an unsealed, model-fixable failure queues the work for
+                     * the next strictly-better catalog rung (then sparse cloud
+                     * after the local catalog is exhausted). The DAG retry
+                     * re-reads the WorkItem and its model_override. */
+                    if (!outcome.sealed) {
+                        const std::string& why = outcome.reason;
+                        const bool fixable_by_model =
+                            !why.empty() && why.find("RIGHTS_") == std::string::npos &&
+                            why.find("RIGHTS_DENIED") == std::string::npos &&
+                            why.find("no-oracle") == std::string::npos &&
+                            why.find("target-not-a-function") == std::string::npos &&
+                            why.find("BASELINE_NOT_GREEN") == std::string::npos &&
+                            why.find("TARGET_FILE_MISSING") == std::string::npos;
+                        if (fixable_by_model) {
+                            WorkItem* failed_item = nullptr;
+                            for (auto& w : state.queue) {
+                                if (w.id == snapshot.id) {
+                                    failed_item = &w;
+                                    break;
+                                }
+                            }
+                            if (failed_item != nullptr) {
+                                MetaDecision esc;
+                                esc.action = MetaAction::Escalate;
+                                esc.reason = "repeated-failure:" + outcome.reason;
+                                esc.work_id = failed_item->id;
+                                std::string esc_goal_id;
+                                (void)try_escalate_decision(state, esc, &esc_goal_id);
+                            }
+                        }
+                    }
                     if (plan != nullptr) {
                         if (PlanItem* pi = find_plan_item(*plan, snapshot)) {
                             if (outcome.sealed && !outcome.receipt_sha.empty()) {
